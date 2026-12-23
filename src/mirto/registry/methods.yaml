@@ -1,0 +1,120 @@
+# One entry per method. "time" and "gpu" were measured on one Tesla V100 with one BraTS scan (loading the weights not counted).
+- id: reflect
+  name: REFLECT
+  short: rectified flow
+  what: Moves the latent code of each slice towards healthy anatomy in one step and shows what changed.
+  training: IXI, T2, 1.5 T (Guys) and 3 T (Hammersmith)
+  coverage: all slices with brain
+  random: the same scan always gives the same map
+  time: "21 to 31 s"
+  gpu: "5 GB"
+  licence: "code: none stated by its authors; weights: CC BY-SA 4.0"
+  citation: "Beizaee et al., REFLECT: Rectified Flows for Efficient Brain Anomaly Correction Transport, MICCAI 2025, arXiv:2508.02889"
+  url: https://github.com/farzad-bz/REFLECT
+  upstream: true
+- id: uccd
+  name: UCCD
+  short: diffusion model with a contrastive encoder
+  what: A diffusion model, guided by a contrastively trained encoder, rebuilds a healthy version of each slice; the map is the difference.
+  training: IXI, T2, 1.5 T (Guys) and 3 T (Hammersmith)
+  coverage: the central 100 slices only
+  random: the noise is seeded, so the same scan gives the same map on the same kind of device; CPU and GPU may differ
+  time: "4 to 13 s"
+  gpu: "6 GB"
+  licence: "code: none stated by its authors; weights: CC BY-SA 4.0"
+  citation: "Patricio et al., Unsupervised contrastive analysis for anomaly detection in brain MRIs via conditional diffusion models, arXiv:2406.00772"
+  url: https://github.com/CristianoPatricio/unsupervised-contrastive-cond-diff
+  upstream: true
+- id: cddpm
+  name: cDDPM
+  short: conditioned diffusion model
+  what: A diffusion model, conditioned on a code of the slice itself, rebuilds a healthy version of it; the map is the difference.
+  training: IXI, T2, 1.5 T (Guys) and 3 T (Hammersmith)
+  coverage: the central 100 slices only
+  random: the noise is seeded, so the same scan gives the same map on the same kind of device; CPU and GPU may differ
+  time: "3 s"
+  gpu: "9 GB"
+  licence: "code: none stated by its authors; weights: CC BY-SA 4.0"
+  citation: "Behrendt et al., Guided reconstruction with conditioned diffusion models for unsupervised anomaly detection in brain MRIs, Computers in Biology and Medicine 2025, doi:10.1016/j.compbiomed.2025.109660"
+  url: https://github.com/FinnBehrendt/Conditioned-Diffusion-Models-UAD
+  upstream: true
+- id: anomalydino
+  name: AnomalyDINO
+  short: nearest healthy patch in DINOv2 features
+  what: Compares each image patch with a memory bank of patches from healthy brains, in the feature space of DINOv2.
+  training: nothing is trained; the memory bank comes from 50 scans of IXI, T2, 1.5 T and 3 T
+  coverage: all slices
+  random: the same scan always gives the same map
+  time: "2 s"
+  gpu: "3 GB"
+  licence: "code: Apache-2.0; memory bank: CC BY-SA 4.0; DINOv2: Apache-2.0"
+  citation: "Damm et al., AnomalyDINO: Boosting Patch-based Few-shot Anomaly Detection with DINOv2, WACV 2025, arXiv:2405.14529"
+  url: https://github.com/dammsi/AnomalyDINO
+  upstream: true
+- id: scrd4ad
+  name: SCRD4AD
+  short: reverse distillation
+  what: A decoder learnt to rebuild the image features of healthy slices; the map shows where it fails.
+  training: IXI, T2, 3 T (Hammersmith)
+  coverage: the central 60 % of the slices only
+  random: the same scan always gives the same map
+  time: "4 to 5 s"
+  gpu: "1 GB"
+  licence: "code: 'academic research use' according to its authors; weights: CC BY-SA 4.0"
+  citation: "Li et al., Scale-Aware Contrastive Reverse Distillation for Unsupervised Medical Anomaly Detection, ICLR 2025, arXiv:2503.13828"
+  url: https://github.com/MedAITech/SCRD4AD
+  upstream: true
+- id: madad
+  name: MAD-AD
+  short: masked diffusion model
+  what: A masked diffusion model restores the latent code of each slice; the map is the difference before and after.
+  training: IXI, T2, 1.5 T (Guys)
+  coverage: the middle 70 % of the slices only
+  random: the noise is seeded, so the same scan gives the same map on the same kind of device; CPU and GPU may differ
+  time: "15 to 37 s"
+  gpu: "5 GB"
+  licence: "code: none stated by its authors; weights: CC BY-SA 4.0"
+  citation: "Beizaee et al., MAD-AD: Masked Diffusion for Unsupervised Brain Anomaly Detection, IPMI 2025, arXiv:2502.16943"
+  url: https://github.com/farzad-bz/MAD-AD
+  upstream: true
+- id: dinomaly2
+  name: Dinomaly2
+  short: feature reconstruction with DINOv2
+  what: A small decoder learnt to reproduce the DINOv2 features of healthy slices; the map shows where it fails.
+  training: MOOD T1, and IXI T1 and T2, 3 T (Hammersmith)
+  coverage: all slices
+  random: the same scan always gives the same map
+  time: "2 s"
+  gpu: "1 GB"
+  licence: "code: Apache-2.0; weights: research use only (trained on MOOD and IXI)"
+  citation: "Guo et al., One Dinomaly2 Detect Them All: A Unified Framework for Full-Spectrum Unsupervised Anomaly Detection, arXiv:2510.17611"
+  url: https://github.com/guojiajeremy/Dinomaly2
+  upstream: true
+- id: itermask3d
+  name: IterMask3D
+  short: 3-D filling of a shrinking mask
+  what: A 3-D network fills in the brain from noise and gives back, step by step, what it can rebuild; the map is what stays wrong.
+  training: IXI, T2, 1.5 T (Guys) and 3 T (Hammersmith)
+  coverage: the whole brain
+  random: the noise is seeded, so the same scan gives the same map on the same kind of device; CPU and GPU may differ
+  time: "28 to 59 s"
+  gpu: "6 GB"
+  notes: In the study the maps were divided by the highest value of the whole test run. One scan has no such run, so the same value is used here as a constant.
+  licence: "code: MIT; weights: CC BY-SA 4.0"
+  citation: "Liang et al., IterMask3D: Unsupervised Anomaly Detection and Segmentation with Test-Time Iterative Mask Refinement in 3D Brain MR, Medical Image Analysis 2025, arXiv:2504.04911"
+  url: https://github.com/ZiyunLiang/IterMask3D
+  upstream: true
+- id: strega
+  name: StRegA
+  short: autoencoder on tissue maps
+  what: An autoencoder rebuilds the tissue map (FSL FAST) of each slice as if it were healthy; the map shows what it added.
+  needs: [t2, tissue]
+  training: tissue maps of MOOD T1, and IXI T1 and T2, 1.5 T (Guys) and 3 T (Hammersmith)
+  coverage: all slices
+  random: the noise is seeded, so the same scan gives the same map on the same kind of device; CPU and GPU may differ
+  time: "2 s + FAST"
+  gpu: "7 GB"
+  licence: "code: see NOTICE; weights: research use only (trained on MOOD and IXI); needs FSL (non-commercial)"
+  citation: "Chatterjee et al., StRegA: Unsupervised anomaly detection in brain MRIs using a compact context-encoding variational autoencoder, Computers in Biology and Medicine 2022, arXiv:2201.13271"
+  url: https://github.com/soumickmj/StRegA
+  upstream: true

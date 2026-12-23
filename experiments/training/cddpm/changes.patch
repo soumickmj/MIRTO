@@ -1,0 +1,306 @@
+diff --git a/configs/trainer/default.yaml b/configs/trainer/default.yaml
+index b1eeb94..a1dd410 100644
+--- a/configs/trainer/default.yaml
++++ b/configs/trainer/default.yaml
+@@ -1,12 +1,13 @@
+ _target_: pytorch_lightning.Trainer
+ 
+-gpus: -1 # Specify GPU by CUDA_VISIBLE_DEVICES=0 
++accelerator: auto
++devices: auto
+ min_epochs: 1
+ max_epochs: 800
+ log_every_n_steps: 5
+-precision : 16
+-num_sanity_val_steps : 0 # This does not work with dp, only with ddp
+-check_val_every_n_epoch : 1
++precision: 16
++num_sanity_val_steps: 0 # This does not work with dp, only with ddp
++check_val_every_n_epoch: 1
+ benchmark: True
+ overfit_batches: False
+ 
+diff --git a/src/datamodules/Datamodules_train.py b/src/datamodules/Datamodules_train.py
+index 3de5025..7afc2bb 100644
+--- a/src/datamodules/Datamodules_train.py
++++ b/src/datamodules/Datamodules_train.py
+@@ -68,4 +68,55 @@ class IXI(LightningDataModule):
+ 
+     def test_eval_dataloader(self):
+         return DataLoader(self.test_eval, batch_size=1, num_workers=self.cfg.num_workers, pin_memory=True, shuffle=False)
+-      
++
++
++class IXI_3T_15T_T2(LightningDataModule):
++    """DataModule for IXI 3T + 1.5T combined T2-only dataset."""
++
++    def __init__(self, cfg, fold=None):
++        super(IXI_3T_15T_T2, self).__init__()
++        self.cfg = cfg
++        self.preload = cfg.get('preload', True)
++        self.cfg.permute = False
++
++        self.csvpath_train = cfg.path.IXI_3T_15T_T2.IDs.train[fold]
++        self.csvpath_val = cfg.path.IXI_3T_15T_T2.IDs.val[fold]
++        self.csvpath_test = cfg.path.IXI_3T_15T_T2.IDs.test
++        self.csv = {}
++        states = ['train', 'val', 'test']
++
++        self.csv['train'] = pd.read_csv(self.csvpath_train)
++        self.csv['val'] = pd.read_csv(self.csvpath_val)
++        self.csv['test'] = pd.read_csv(self.csvpath_test)
++
++        for state in states:
++            self.csv[state]['settype'] = state
++            self.csv[state]['setname'] = 'IXI_3T_15T_T2'
++            self.csv[state]['img_path'] = cfg.path.pathBase + '/Data/' + self.csv[state]['img_path']
++            self.csv[state]['mask_path'] = cfg.path.pathBase + '/Data/' + self.csv[state]['mask_path']
++            self.csv[state]['seg_path'] = None
++
++    def setup(self, stage: Optional[str] = None):
++        if not hasattr(self, 'train'):
++            if self.cfg.sample_set:
++                self.train = create_dataset.Train(self.csv['train'][0:50], self.cfg)
++                self.val = create_dataset.Train(self.csv['val'][0:50], self.cfg)
++                self.val_eval = create_dataset.Eval(self.csv['val'][0:8], self.cfg)
++                self.test_eval = create_dataset.Eval(self.csv['test'][0:8], self.cfg)
++            else:
++                self.train = create_dataset.Train(self.csv['train'], self.cfg)
++                self.val = create_dataset.Train(self.csv['val'], self.cfg)
++                self.val_eval = create_dataset.Eval(self.csv['val'], self.cfg)
++                self.test_eval = create_dataset.Eval(self.csv['test'], self.cfg)
++
++    def train_dataloader(self):
++        return DataLoader(self.train, batch_size=self.cfg.batch_size, num_workers=self.cfg.num_workers, pin_memory=True, shuffle=True, drop_last=self.cfg.get('droplast', False))
++
++    def val_dataloader(self):
++        return DataLoader(self.val, batch_size=self.cfg.batch_size, num_workers=self.cfg.num_workers, pin_memory=True, shuffle=False)
++
++    def val_eval_dataloader(self):
++        return DataLoader(self.val_eval, batch_size=1, num_workers=self.cfg.num_workers, pin_memory=True, shuffle=False)
++
++    def test_eval_dataloader(self):
++        return DataLoader(self.test_eval, batch_size=1, num_workers=self.cfg.num_workers, pin_memory=True, shuffle=False)
+diff --git a/src/models/DDPM_2D.py b/src/models/DDPM_2D.py
+index 2c84140..c0674a4 100644
+--- a/src/models/DDPM_2D.py
++++ b/src/models/DDPM_2D.py
+@@ -4,7 +4,10 @@ from src.models.modules.DDPM_encoder import get_encoder
+ import torch
+ from src.utils.utils_eval import _test_step, _test_end, get_eval_dictionary
+ import numpy as np
+-from pytorch_lightning.core.lightning import LightningModule
++try:
++    from pytorch_lightning import LightningModule
++except ImportError:
++    from pytorch_lightning.core.lightning import LightningModule
+ import torch.optim as optim
+ from typing import Any
+ import torchio as tio
+@@ -75,7 +78,7 @@ class DDPM_2D(LightningModule):
+             print('Loading pretrained encoder from: ', cfg.encoder_path)
+             assert cfg.get('encoder_path',None) is not None
+ 
+-            state_dict_pretrained = torch.load(cfg.get('encoder_path',None))['state_dict']
++            state_dict_pretrained = torch.load(cfg.get('encoder_path',None), map_location='cpu' if not torch.cuda.is_available() else None)['state_dict']
+             new_statedict = OrderedDict()
+             for key in zip(state_dict_pretrained): 
+                 if 'slice_encoder' in key[0] :
+diff --git a/src/models/Spark_2D.py b/src/models/Spark_2D.py
+index 06cc52b..0638c74 100644
+--- a/src/models/Spark_2D.py
++++ b/src/models/Spark_2D.py
+@@ -3,7 +3,10 @@ from src.models.losses import L1_AE
+ import torch
+ from src.utils.utils_eval import _test_step, _test_end, get_eval_dictionary
+ import numpy as np
+-from pytorch_lightning.core.lightning import LightningModule
++try:
++    from pytorch_lightning import LightningModule
++except ImportError:
++    from pytorch_lightning.core.lightning import LightningModule
+ import torch.optim as optim
+ from typing import Any
+ import torchio as tio
+diff --git a/src/models/modules/spark/models.py b/src/models/modules/spark/models.py
+index eeb5990..4896fc7 100644
+--- a/src/models/modules/spark/models.py
++++ b/src/models/modules/spark/models.py
+@@ -7,7 +7,10 @@
+ import torch
+ from timm import create_model
+ from timm.loss import SoftTargetCrossEntropy
+-from timm.models.layers import drop
++try:
++    from timm.models.layers import DropPath
++except ImportError:
++    from timm.layers import DropPath  # timm >= 0.9
+ 
+ import torchvision
+ from src.models.modules.spark.resnet import ResNet
+@@ -23,7 +26,7 @@ def _ex_repr(self):
+         if not k.startswith('_') and k != 'training'
+         and not isinstance(v, (torch.nn.Module, torch.Tensor))
+     )
+-for clz in (torch.nn.CrossEntropyLoss, SoftTargetCrossEntropy, drop.DropPath):
++for clz in (torch.nn.CrossEntropyLoss, SoftTargetCrossEntropy, DropPath):
+     if hasattr(clz, 'extra_repr'):
+         clz.extra_repr = _ex_repr
+     else:
+diff --git a/src/train.py b/src/train.py
+index 5626026..56a3e32 100644
+--- a/src/train.py
++++ b/src/train.py
+@@ -6,7 +6,10 @@ from pytorch_lightning import (
+     seed_everything,
+ )
+ from omegaconf import DictConfig, OmegaConf, open_dict
+-from pytorch_lightning.plugins import DDPPlugin
++try:
++    from pytorch_lightning.plugins import DDPPlugin
++except ImportError:
++    from pytorch_lightning.strategies import DDPStrategy as DDPPlugin
+ import hydra
+ from omegaconf import DictConfig
+ from typing import List, Optional
+@@ -15,7 +18,10 @@ import os
+ import warnings
+ import torch
+ from src.utils import utils
+-from pytorch_lightning.loggers import LightningLoggerBase
++try:
++    from pytorch_lightning.loggers import LightningLoggerBase
++except ImportError:
++    from pytorch_lightning.loggers import Logger as LightningLoggerBase
+ import pickle
+ 
+ os.environ['NUMEXPR_MAX_THREADS'] = '16'
+@@ -47,9 +53,12 @@ def train(cfg: DictConfig) -> Optional[float]:
+ 
+     cfg.logger.wandb.group = cfg.name  # specify group name in wandb 
+ 
+-    # Set plugins for lightning trainer
++    # Set plugins/strategy for lightning trainer
+     if cfg.trainer.get('accelerator',None) == 'ddp': # for better performance in ddp mode
+-        plugs = DDPPlugin(find_unused_parameters=False)
++        try:
++            plugs = DDPPlugin(find_unused_parameters=False)
++        except TypeError:
++            plugs = DDPPlugin(find_unused_parameters=False)
+     else: 
+         plugs = None
+ 
+@@ -105,17 +114,21 @@ def train(cfg: DictConfig) -> Optional[float]:
+                     log.info(f"Instantiating logger <{lg_conf._target_}>")
+                     logger.append(hydra.utils.instantiate(lg_conf))
+ 
+-        # Load checkpoint if specified
++        # Load checkpoint if specified (for eval or resume)
++        ckpt_path_for_trainer = None
+         if cfg.get('load_checkpoint') and (cfg.get('onlyEval',False) or cfg.get('resume_train',False) ): # pass checkpoint to resume from
++            ckpt_path_for_trainer = checkpoints[f"fold-{fold+1}"]
+             with open_dict(cfg):
+-                cfg.trainer.resume_from_checkpoint = checkpoints[f"fold-{fold+1}"]
+-                cfg.ckpt_path=None
+-            log.info(f"Restoring Trainer State of loaded checkpoint: ",cfg.trainer.resume_from_checkpoint)
++                cfg.ckpt_path = ckpt_path_for_trainer
++            log.info(f"Will load checkpoint: {ckpt_path_for_trainer}")
+ 
+         # Init lightning trainer
+         log.info(f"Instantiating trainer <{cfg.trainer._target_}>")
++        trainer_kwargs = dict(callbacks=callbacks, logger=logger, _convert_="partial")
++        if plugs is not None:
++            trainer_kwargs['strategy'] = plugs
+         trainer: Trainer = hydra.utils.instantiate(
+-            cfg.trainer, callbacks=callbacks, logger=logger, _convert_="partial", plugins=plugs
++            cfg.trainer, **trainer_kwargs
+         )          
+ 
+         # Send some parameters from config to all lightning loggers
+@@ -134,13 +147,23 @@ def train(cfg: DictConfig) -> Optional[float]:
+             trainer.fit(model, datamodule_train)
+             validation_metrics = trainer.callback_metrics
+         else: # load trained model
+-            model.load_state_dict(torch.load(checkpoints[f'fold-{fold+1}'])['state_dict'])
++            _map_loc = 'cpu' if (str(getattr(cfg.trainer, 'accelerator', 'gpu')).lower() == 'cpu' or not torch.cuda.is_available()) else None
++            model.load_state_dict(torch.load(checkpoints[f'fold-{fold+1}'], map_location=_map_loc)['state_dict'])
+ 
+         # logging
+         log.info(f"Best checkpoint path:\n{trainer.checkpoint_callback.best_model_path}")
+         log.info(f"Best checkpoint metric:\n{trainer.checkpoint_callback.best_model_score}")
+-        trainer.logger.experiment[0].log({'best_ckpt_path':trainer.checkpoint_callback.best_model_path})
+-        trainer.logger.experiment[0].log({'logdir':trainer.log_dir})
++        # Handle both single logger and logger collection (PyTorch Lightning 2.x compatibility)
++        try:
++            exp = trainer.logger.experiment
++            if hasattr(exp, 'log'):
++                exp.log({'best_ckpt_path': trainer.checkpoint_callback.best_model_path})
++                exp.log({'logdir': trainer.log_dir})
++            elif isinstance(exp, (list, tuple)) and len(exp) > 0:
++                exp[0].log({'best_ckpt_path': trainer.checkpoint_callback.best_model_path})
++                exp[0].log({'logdir': trainer.log_dir})
++        except Exception as e:
++            log.warning(f"Could not log to experiment: {e}")
+ 
+         # metrics
+         validation_metrics = trainer.callback_metrics
+diff --git a/src/utils/utils.py b/src/utils/utils.py
+index 88f9dad..2239509 100644
+--- a/src/utils/utils.py
++++ b/src/utils/utils.py
+@@ -115,7 +115,7 @@ def log_hyperparameters(
+     datamodule: pl.LightningDataModule,
+     trainer: pl.Trainer,
+     callbacks: List[pl.Callback],
+-    logger: List[pl.loggers.LightningLoggerBase],
++    logger: List,
+ ) -> None:
+     """This method controls which parameters from Hydra config are saved by Lightning loggers.
+     Additionaly saves:
+@@ -142,7 +142,20 @@ def log_hyperparameters(
+     hparams["model/params_not_trainable"] = sum(
+         p.numel() for p in model.parameters() if not p.requires_grad
+     )
+-    hparams['run_id'] = trainer.logger.experiment[0].id
++    # Get run_id from wandb logger (handles both single logger and logger collection)
++    try:
++        if hasattr(trainer.logger, 'experiment'):
++            exp = trainer.logger.experiment
++            if hasattr(exp, 'id'):
++                hparams['run_id'] = exp.id
++            elif isinstance(exp, (list, tuple)) and len(exp) > 0:
++                hparams['run_id'] = exp[0].id if hasattr(exp[0], 'id') else 'unknown'
++            else:
++                hparams['run_id'] = 'unknown'
++        else:
++            hparams['run_id'] = 'unknown'
++    except Exception:
++        hparams['run_id'] = 'unknown'
+     # send hparams to all loggers
+     trainer.logger.log_hyperparams(hparams)
+ 
+@@ -158,13 +171,13 @@ def finish(
+     datamodule: pl.LightningDataModule,
+     trainer: pl.Trainer,
+     callbacks: List[pl.Callback],
+-    logger: List[pl.loggers.LightningLoggerBase],
++    logger: List,
+ ) -> None:
+     """Makes sure everything closed properly."""
+ 
+     # without this sweeps with wandb logger might crash!
+     for lg in logger:
+-        if isinstance(lg, pl.loggers.wandb.WandbLogger):
++        if isinstance(lg, pl.loggers.WandbLogger):
+             import wandb
+ 
+             wandb.finish()
+@@ -190,7 +203,7 @@ def get_checkpoint(cfg, path):
+     checkpoint_to_load = cfg.get("checkpoint",'last') # default to last.ckpt 
+     all_checkpoints = os.listdir(checkpoint_path + '/checkpoints')
+     hparams = get_yaml(path+'/csv//hparams.yaml')
+-    wandbID = hparams['run_id']
++    wandbID = hparams.get('run_id', None)  # Handle missing run_id gracefully
+     checkpoints = {}
+     for fold in range(cfg.get('num_folds',1)):
+         checkpoints[f'fold-{fold+1}'] = [] # dict to store the checkpoints with their path for different folds

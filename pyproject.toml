@@ -1,0 +1,65 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "mirto-uad"
+dynamic = ["version"]
+description = "MIRTO: nine unsupervised anomaly segmentation methods for brain MRI and a registration-gated, multiverse-tested evaluation protocol"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.11"
+authors = [{ name = "Negin Kafee Hernashki" }, { name = "Soumick Chatterjee" }]
+keywords = ["MRI", "brain", "unsupervised anomaly detection", "anomaly segmentation", "evaluation", "multiverse analysis"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Science/Research",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: Medical Science Apps.",
+]
+dependencies = ["numpy", "scipy", "pandas", "nibabel", "pyyaml", "safetensors", "huggingface_hub", "matplotlib"]
+
+[project.optional-dependencies]
+# what the nine methods and the preprocessing import; the containers pin exact versions in containers/requirements.lock
+models = [
+  "torch>=2.7.1", "torchvision", "torchio", "timm", "einops", "omegaconf", "monai", "h5py", "scikit-image",
+  "opencv-python-headless", "SimpleITK", "pydicom", "dcm2niix", "hd-bet>=2",
+]
+dev = ["pytest", "ruff"]
+docs = ["mkdocs-material"]
+
+[project.urls]
+Homepage = "https://github.com/soumickmj/MIRTO"
+"Project page" = "https://soumickmj.github.io/MIRTO/"
+Paper = "https://arxiv.org/abs/2610.02136"
+Containers = "https://huggingface.co/soumickmj/MIRTO-containers"
+
+[project.scripts]
+mirto = "mirto.cli:main"
+strega = "mirto.strega_cli:main"
+
+[tool.hatch.version]
+path = "src/mirto/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mirto"]
+
+[tool.ruff]
+line-length = 120
+extend-exclude = ["docs", "experiments"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B"]
+ignore = ["B905"]
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["mirto"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["gpu: needs a CUDA device", "weights: needs the weights folder (MIRTO_WEIGHTS) and the upstream code (MIRTO_UPSTREAM)"]

@@ -1,0 +1,24 @@
+# What the containers install, compiled to requirements.lock (exact versions and hashes):
+#   uv pip compile containers/requirements.in --python-version 3.12 --python-platform x86_64-manylinux_2_28 --generate-hashes \
+#     --index-strategy unsafe-best-match --extra-index-url https://download.pytorch.org/whl/cu126 --no-annotate -o containers/requirements.lock
+torch==2.7.1+cu126
+torchvision==0.22.1+cu126
+numpy
+scipy
+pandas
+matplotlib
+nibabel
+pyyaml
+safetensors
+huggingface_hub
+torchio
+timm
+einops
+omegaconf
+h5py
+monai
+scikit-image
+opencv-python-headless
+numba
+dcm2niix
+hd-bet==2.0.1

@@ -1,0 +1,17 @@
+torch==2.7.1
+torchvision==0.22.1
+albumentations==1.4.21
+einops
+gdown
+huggingface_hub
+nibabel
+numpy<2.3
+opencv-python-headless
+pandas
+pytorch-lightning
+pyyaml
+safetensors
+scipy
+taming-transformers-rom1504==0.0.6
+timm
+transformers>=4.48

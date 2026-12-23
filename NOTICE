@@ -1,0 +1,45 @@
+MIRTO
+Copyright 2025-2026 Negin Kafee Hernashki, Soumick Chatterjee and contributors
+
+The code of this repository is licensed under the Apache License, Version 2.0 (see LICENSE). That licence covers our own code only.
+This file lists what belongs to others. "None stated" means that no licence was found in the repository of the authors on
+22 December 2026: such code is fetched from its authors and is not part of this repository.
+
+1. Methods. `mirto upstream fetch` downloads their code at a fixed commit (src/mirto/data/upstream.json), unchanged
+
+Method        Source                                                                        Licence
+REFLECT       github.com/farzad-bz/REFLECT                                                  none stated
+MAD-AD        github.com/farzad-bz/MAD-AD                                                   none stated
+UCCD          github.com/CristianoPatricio/unsupervised-contrastive-cond-diff               none stated
+cDDPM         github.com/FinnBehrendt/Conditioned-Diffusion-Models-UAD                      none stated
+SCRD4AD       github.com/MedAITech/SCRD4AD                                                  "academic research use" in its README; no licence file
+AnomalyDINO   github.com/dammsi/AnomalyDINO                                                 Apache-2.0
+DINOv2        github.com/facebookresearch/dinov2                                            Apache-2.0
+Dinomaly2     github.com/guojiajeremy/Dinomaly2                                             Apache-2.0 (stated in its README)
+IterMask3D    github.com/ZiyunLiang/IterMask3D                                              MIT (stated in its README)
+StRegA        github.com/soumickmj/StRegA                                                   by an author of this repository
+
+2. Files in this repository
+
+src/mirto/data/atlas/            SRI24 atlas, T. Rohlfing et al. 2010, CC BY-SA 3.0 (licences/SRI24-atlas.txt). Changed: the axes were turned to
+                                 the array order of BraTS and the values stored as integers. These files stay under CC BY-SA 3.0.
+src/mirto/data/check/            one scan of the IXI dataset (brain-development.org/ixi-dataset), CC BY-SA 3.0, and maps made from it.
+                                 These files stay under CC BY-SA 3.0.
+src/mirto/data/calibration/      tables made from scores on 24 scans of BraTS 2020. No image data.
+experiments/training/            our training scripts and patches. The patches quote lines of the authors' code; some of our scripts build on
+                                 it (each README says so), and those parts stay under the licence of their authors.
+
+3. Weights (not in this repository; one page each on Hugging Face)
+
+Trained by us on IXI (CC BY-SA 3.0) only: REFLECT, UCCD, cDDPM, SCRD4AD, MAD-AD, IterMask3D, memory bank of AnomalyDINO: CC BY-SA 4.0.
+Trained by us on IXI and MOOD: Dinomaly2, StRegA: research use only.
+Medical-VAE (huggingface.co/farzadbz/Medical-VAE), MIT: used by REFLECT and MAD-AD. DINOv2 ViT-S/14, Apache-2.0: used by AnomalyDINO; the
+register version is part of the Dinomaly2 weights. WideResNet-50-2 of torchvision, BSD-3-Clause: part of the SCRD4AD weights.
+
+4. In the container image
+
+FSL (flirt, fast, bet)           FMRIB, University of Oxford. Non-commercial use only, see licences/FSL.txt. The complete source code of the
+                                 programs is in the image at /opt/fsl/src, as the licence asks. FSL makes the image as a whole non-commercial.
+HD-BET                           F. Isensee et al., code Apache-2.0, weights CC BY 4.0 (zenodo.org/records/14445620)
+dcm2niix                         C. Rorden, BSD-2-Clause
+PyTorch, nnU-Net, NumPy, ...     see the *.dist-info folders of the Python packages in the image
