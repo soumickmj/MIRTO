@@ -1,0 +1,109 @@
+{
+ "reflect": {
+  "repo": "soumickmj/MIRTO-REFLECT",
+  "files": {
+   "model.safetensors": {
+    "sha256": "7e7c5d984223e445881bfee76b69b94123a2b1fb6fa9ba96271e71f516719fb2",
+    "bytes": 1029920064
+   }
+  },
+  "backbones": [
+   "vae_medical_kl_f8"
+  ]
+ },
+ "uccd": {
+  "repo": "soumickmj/MIRTO-UCCD",
+  "files": {
+   "model.safetensors": {
+    "sha256": "6ec919a86c53d4909bfc183a788d87d2916499c72a89b9b2b2826988322132ee",
+    "bytes": 270831204
+   }
+  }
+ },
+ "cddpm": {
+  "repo": "soumickmj/MIRTO-cDDPM",
+  "files": {
+   "model.safetensors": {
+    "sha256": "d4a53b22e748270e8543fc510d944ef2cd107be488d7a0e8872413045da8eecc",
+    "bytes": 222099132
+   }
+  }
+ },
+ "anomalydino": {
+  "repo": "soumickmj/MIRTO-AnomalyDINO",
+  "files": {
+   "model.safetensors": {
+    "sha256": "d663c306d21e88a7c82b5ded061f9c86deadd26d9bdf17e1d65c8654a4eb3e6d",
+    "bytes": 227033176
+   }
+  },
+  "backbones": [
+   "dinov2_vits14"
+  ]
+ },
+ "scrd4ad": {
+  "repo": "soumickmj/MIRTO-SCRD4AD",
+  "files": {
+   "model.safetensors": {
+    "sha256": "d35bcb0d2ca220a04471a83f3bc89b150760a5b6eb6d2642f82f8fd57b26fb01",
+    "bytes": 644950364
+   }
+  }
+ },
+ "madad": {
+  "repo": "soumickmj/MIRTO-MAD-AD",
+  "files": {
+   "model.safetensors": {
+    "sha256": "1bca61d3b4ffe408b39b9a8cbab58063db3eb2f574048c98151fd78ed52567bd",
+    "bytes": 1030976156
+   }
+  },
+  "backbones": [
+   "vae_medical_kl_f8"
+  ]
+ },
+ "dinomaly2": {
+  "repo": "soumickmj/MIRTO-Dinomaly2",
+  "files": {
+   "model.safetensors": {
+    "sha256": "c64bbfc0fbfb56eb24ffa2bb67512e841fbd7fd47fa1fc38501e01ae0626f692",
+    "bytes": 149376336
+   }
+  }
+ },
+ "itermask3d": {
+  "repo": "soumickmj/MIRTO-IterMask3D",
+  "files": {
+   "config.json": {
+    "sha256": "6fee8e08ffca87a5746f5d9e932d8679f2061b50a8a37842552a779974159503",
+    "bytes": 25
+   },
+   "model.safetensors": {
+    "sha256": "4dea335de6fc55f469850dc643c76c5e4b0913aa4c68b5e7692fbd10d61081b8",
+    "bytes": 35637368
+   }
+  }
+ },
+ "strega": {
+  "repo": "soumickmj/MIRTO-StRegA",
+  "files": {
+   "model.safetensors": {
+    "sha256": "a37c89cbd8944e496fb3ee196b84af365923b412a61d00660fcc7ce7d7f6f888",
+    "bytes": 3249184160
+   }
+  }
+ },
+ "backbones": {
+  "repo": "soumickmj/MIRTO-backbones",
+  "files": {
+   "dinov2_vits14.safetensors": {
+    "sha256": "c505d4d9a67c4104ba8b78420c4c290d2b6819f4ead80fadcd0715f0b9dff75e",
+    "bytes": 88242128
+   },
+   "vae_medical_kl_f8.safetensors": {
+    "sha256": "24eb323c0c251b6306a8d678cc6a875e0cb97e9e1e710b7dcd41c46b6542e3ec",
+    "bytes": 334622548
+   }
+  }
+ }
+}

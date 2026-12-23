@@ -1,0 +1,49 @@
+Bootstrap: localimage
+From: {{ BASE }}
+
+# The MIRTO image: base.def plus the nine methods with their weights. Offline.
+#   apptainer build --build-arg BASE=dist/mirto-base.sif mirto.sif containers/mirto.def      (or: containers/build.sh mirto)
+
+%files
+    dist/mirto_uad-*.whl /opt/mirto/
+    licences /opt/mirto/licences
+    LICENSE /opt/mirto/licences/MIRTO-LICENSE.txt
+    NOTICE /opt/mirto/licences/MIRTO-NOTICE.txt
+    weights/mirto/* /opt/mirto/weights/
+
+%post
+    set -e
+    pip install --no-cache-dir --no-deps --force-reinstall /opt/mirto/mirto_uad-*.whl && rm /opt/mirto/*.whl
+    mirto upstream fetch --folder /opt/mirto/upstream
+    mirto weights verify --folder /opt/mirto/weights
+    chmod -R a+rX /opt/mirto
+
+%runscript
+    exec mirto "$@"
+
+%apprun infer
+    exec mirto infer "$@"
+
+%apprun preprocess
+    exec mirto preprocess "$@"
+
+%apprun list
+    exec mirto list "$@"
+
+%apprun check
+    exec mirto check "$@"
+
+%labels
+    License Several, see `mirto licences`. As a whole non-commercial because of FSL.
+
+%help
+    MIRTO: nine unsupervised anomaly segmentation methods for T2-weighted brain MRI.
+    Research use only. Non-commercial (contains FSL).
+
+    Menu:      apptainer run --nv --bind /my/scans:/data:ro --bind $PWD:/work --pwd /work mirto.sif
+    Command:   ... mirto.sif infer --method reflect --input /data/t2.nii.gz --output results
+    Methods:   ... mirto.sif list
+    Test:      ... mirto.sif check
+    Licences:  ... mirto.sif licences
+
+    Everything is inside; no network is used. FSL source code: /opt/fsl/src, licence: /opt/fsl/LICENCE.FSL.

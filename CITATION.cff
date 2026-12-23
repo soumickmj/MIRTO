@@ -1,0 +1,248 @@
+cff-version: 1.2.0
+message: If you use this software, please cite the MIRTO paper (preferred citation) and the paper of every method you use. The
+  references list those papers and the tools used for preprocessing.
+title: MIRTO
+type: software
+authors:
+- family-names: Kafee Hernashki
+  given-names: Negin
+  orcid: https://orcid.org/0009-0004-9006-5234
+- family-names: Chatterjee
+  given-names: Soumick
+  orcid: https://orcid.org/0000-0001-7594-1188
+license: Apache-2.0
+version: 0.2.0
+date-released: 2026-12-23
+repository-code: https://github.com/soumickmj/MIRTO
+url: https://soumickmj.github.io/MIRTO/
+abstract: Nine unsupervised anomaly segmentation methods for brain MRI and a registration-gated, multiverse-tested evaluation
+  protocol. Research use only.
+keywords:
+- MRI
+- brain
+- unsupervised anomaly detection
+- anomaly segmentation
+- evaluation
+- multiverse analysis
+preferred-citation:
+  type: article
+  title: 'MIRTO: a registration-gated, multiverse-tested evaluation protocol for unsupervised anomaly segmentation in brain MRI'
+  authors:
+  - family-names: Kafee Hernashki
+    given-names: Negin
+  - family-names: Chatterjee
+    given-names: Soumick
+  year: 2026
+  journal: arXiv
+  url: https://arxiv.org/abs/2610.02136
+references:
+- type: article
+  title: 'REFLECT: Rectified Flows for Efficient Brain Anomaly Correction Transport'
+  authors:
+  - {family-names: Beizaee, given-names: Farzad}
+  - {family-names: Hajimiri, given-names: Sina}
+  - {family-names: Ayed, given-names: Ismail Ben}
+  - {family-names: Lodygensky, given-names: Gregory}
+  - {family-names: Desrosiers, given-names: Christian}
+  - {family-names: Dolz, given-names: Jose}
+  year: 2025
+  notes: MICCAI 2025
+  url: https://arxiv.org/abs/2508.02889
+- type: article
+  title: Unsupervised contrastive analysis for anomaly detection in brain MRIs via conditional diffusion models
+  authors:
+  - {family-names: Patrício, given-names: Cristiano}
+  - {family-names: Barbano, given-names: Carlo Alberto}
+  - {family-names: Fiandrotti, given-names: Attilio}
+  - {family-names: Renzulli, given-names: Riccardo}
+  - {family-names: Grangetto, given-names: Marco}
+  - {family-names: Teixeira, given-names: Luis F.}
+  - {family-names: Neves, given-names: João C.}
+  year: 2024
+  url: https://arxiv.org/abs/2406.00772
+- type: article
+  title: Guided reconstruction with conditioned diffusion models for unsupervised anomaly detection in brain MRIs
+  authors:
+  - {family-names: Behrendt, given-names: Finn}
+  - {family-names: Bhattacharya, given-names: Debayan}
+  - {family-names: Mieling, given-names: Robin}
+  - {family-names: Maack, given-names: Lennart}
+  - {family-names: Krüger, given-names: Julia}
+  - {family-names: Opfer, given-names: Roland}
+  - {family-names: Schlaefer, given-names: Alexander}
+  year: 2025
+  journal: Computers in Biology and Medicine
+  volume: 186
+  start: 109660
+  doi: 10.1016/j.compbiomed.2025.109660
+- type: conference-paper
+  title: 'AnomalyDINO: Boosting Patch-based Few-shot Anomaly Detection with DINOv2'
+  authors:
+  - {family-names: Damm, given-names: Simon}
+  - {family-names: Laszkiewicz, given-names: Mike}
+  - {family-names: Lederer, given-names: Johannes}
+  - {family-names: Fischer, given-names: Asja}
+  year: 2025
+  collection-title: IEEE/CVF Winter Conference on Applications of Computer Vision (WACV)
+  url: https://arxiv.org/abs/2405.14529
+- type: conference-paper
+  title: Scale-aware contrastive reverse distillation for unsupervised medical anomaly detection
+  authors:
+  - {family-names: Li, given-names: C.}
+  - {family-names: Shi, given-names: Y.}
+  - {family-names: Hu, given-names: J.}
+  - {family-names: Zhu, given-names: X. X.}
+  - {family-names: Mou, given-names: L.}
+  year: 2025
+  collection-title: International Conference on Learning Representations (ICLR)
+  url: https://arxiv.org/abs/2503.13828
+- type: conference-paper
+  title: 'MAD-AD: Masked Diffusion for Unsupervised Brain Anomaly Detection'
+  authors:
+  - {family-names: Beizaee, given-names: Farzad}
+  - {family-names: Lodygensky, given-names: Gregory}
+  - {family-names: Desrosiers, given-names: Christian}
+  - {family-names: Dolz, given-names: Jose}
+  year: 2025
+  collection-title: International Conference on Information Processing in Medical Imaging (IPMI)
+  start: 139
+  end: 153
+  url: https://arxiv.org/abs/2502.16943
+- type: article
+  title: 'One Dinomaly2 Detect Them All: A Unified Framework for Full-Spectrum Unsupervised Anomaly Detection'
+  authors:
+  - {family-names: Guo, given-names: Jia}
+  - {family-names: Lu, given-names: Shuai}
+  - {family-names: Fan, given-names: Lei}
+  - {family-names: Li, given-names: Zelin}
+  - {family-names: Di, given-names: Donglin}
+  - {family-names: Song, given-names: Yang}
+  - {family-names: Zhang, given-names: Weihang}
+  - {family-names: Zhu, given-names: Wenbing}
+  - {family-names: Yan, given-names: Hong}
+  - {family-names: Chen, given-names: Fang}
+  - {family-names: Li, given-names: Huiqi}
+  - {family-names: Liao, given-names: Hongen}
+  year: 2025
+  url: https://arxiv.org/abs/2510.17611
+- type: article
+  title: 'IterMask3D: Unsupervised Anomaly Detection and Segmentation with Test-Time Iterative Mask Refinement in 3D Brain MR'
+  authors:
+  - {family-names: Liang, given-names: Ziyun}
+  - {family-names: Guo, given-names: Xiaoqing}
+  - {family-names: Xu, given-names: Wentian}
+  - {family-names: Ibrahim, given-names: Yasin}
+  - {family-names: Voets, given-names: Natalie}
+  - {family-names: Pretorius, given-names: Pieter M.}
+  - {family-names: Noble, given-names: J. Alison}
+  - {family-names: Kamnitsas, given-names: Konstantinos}
+  year: 2025
+  url: https://arxiv.org/abs/2504.04911
+- type: article
+  title: 'StRegA: Unsupervised Anomaly Detection in Brain MRIs using a Compact Context-encoding Variational Autoencoder'
+  authors:
+  - {family-names: Chatterjee, given-names: Soumick}
+  - {family-names: Sciarra, given-names: Alessandro}
+  - {family-names: Dünnwald, given-names: Max}
+  - {family-names: Tummala, given-names: Pavan}
+  - {family-names: Agrawal, given-names: Shubham Kumar}
+  - {family-names: Jauhari, given-names: Aishwarya}
+  - {family-names: Kalra, given-names: Aman}
+  - {family-names: Oeltze-Jafra, given-names: Steffen}
+  - {family-names: Speck, given-names: Oliver}
+  - {family-names: Nürnberger, given-names: Andreas}
+  year: 2022
+  journal: Computers in Biology and Medicine
+  start: 106093
+  doi: 10.1016/j.compbiomed.2022.106093
+- type: article
+  title: 'DINOv2: Learning robust visual features without supervision'
+  authors:
+  - {family-names: Oquab, given-names: Maxime}
+  - name: and others
+  year: 2024
+  journal: Transactions on Machine Learning Research
+  url: https://arxiv.org/abs/2304.07193
+- type: article
+  title: Automated brain extraction of multisequence MRI using artificial neural networks
+  authors:
+  - {family-names: Isensee, given-names: Fabian}
+  - {family-names: Schell, given-names: Marianne}
+  - {family-names: Pflueger, given-names: Irada}
+  - {family-names: Brugnara, given-names: Gianluca}
+  - {family-names: Bonekamp, given-names: David}
+  - {family-names: Neuberger, given-names: Ulf}
+  - {family-names: Wick, given-names: Antje}
+  - {family-names: Schlemmer, given-names: Heinz-Peter}
+  - {family-names: Heiland, given-names: Sabine}
+  - {family-names: Wick, given-names: Wolfgang}
+  - {family-names: Bendszus, given-names: Martin}
+  - {family-names: Maier-Hein, given-names: Klaus H.}
+  - {family-names: Kickingereder, given-names: Philipp}
+  year: 2019
+  journal: Human Brain Mapping
+  volume: 40
+  issue: 17
+  start: 4952
+  end: 4964
+  doi: 10.1002/hbm.24750
+- type: article
+  title: A global optimisation method for robust affine registration of brain images
+  notes: FSL FLIRT
+  authors:
+  - {family-names: Jenkinson, given-names: M.}
+  - {family-names: Smith, given-names: S.}
+  year: 2001
+  journal: Medical Image Analysis
+  volume: 5
+  issue: 2
+  start: 143
+  end: 156
+  doi: 10.1016/s1361-8415(01)00036-6
+- type: article
+  title: Segmentation of brain MR images through a hidden Markov random field model and the expectation-maximization algorithm
+  notes: FSL FAST
+  authors:
+  - {family-names: Zhang, given-names: Y.}
+  - {family-names: Brady, given-names: M.}
+  - {family-names: Smith, given-names: S.}
+  year: 2001
+  journal: IEEE Transactions on Medical Imaging
+  volume: 20
+  issue: 1
+  start: 45
+  end: 57
+  doi: 10.1109/42.906424
+- type: article
+  title: The SRI24 Multichannel Atlas of Normal Adult Human Brain Structure
+  authors:
+  - {family-names: Rohlfing, given-names: T.}
+  - {family-names: Zahr, given-names: N. M.}
+  - {family-names: Sullivan, given-names: E. V.}
+  - {family-names: Pfefferbaum, given-names: A.}
+  year: 2010
+  journal: Human Brain Mapping
+  volume: 31
+  issue: 5
+  start: 798
+  end: 819
+  doi: 10.1002/hbm.20906
+- type: data
+  title: IXI dataset
+  authors:
+  - name: IXI Consortium
+  url: https://brain-development.org/ixi-dataset/
+- type: article
+  title: 'MOOD 2020: A public benchmark for out-of-distribution detection and localization on medical images'
+  authors:
+  - {family-names: Zimmerer, given-names: D.}
+  - {family-names: Full, given-names: P. M.}
+  - {family-names: Isensee, given-names: F.}
+  - name: and others
+  year: 2022
+  journal: IEEE Transactions on Medical Imaging
+  volume: 41
+  issue: 10
+  start: 2728
+  end: 2738
+  doi: 10.1109/TMI.2022.3170077

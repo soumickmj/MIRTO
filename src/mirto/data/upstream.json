@@ -1,0 +1,12 @@
+{
+ "reflect": {"url": "https://github.com/farzad-bz/REFLECT", "commit": "6e05909e42390fedbaadc57a472c8e4a07f946d2", "licence": "none stated", "drop": ["assets"]},
+ "madad": {"url": "https://github.com/farzad-bz/MAD-AD", "commit": "df05cd070100e83c07e3b433e263ebdd4bbe1175", "licence": "none stated", "drop": ["assets", "__pycache__"]},
+ "uccd": {"url": "https://github.com/CristianoPatricio/unsupervised-contrastive-cond-diff", "commit": "a14f764c7d63698ff3f1d0785f09ee1921ea366d", "licence": "none stated", "drop": ["assets", "Data"]},
+ "cddpm": {"url": "https://github.com/FinnBehrendt/Conditioned-Diffusion-Models-UAD", "commit": "c5904a71ffd76900a0fd05da9d8a571fbeb2a146", "licence": "none stated", "drop": ["Data", "cDDPM_Model.png", "preprocessing"]},
+ "anomalydino": {"url": "https://github.com/dammsi/AnomalyDINO", "commit": "b9d1c2648e3a5247437d4d953d907a8f3d994457", "licence": "Apache-2.0", "drop": ["media", "demo_AnomalyDINO.ipynb"], "also": ["dinov2"]},
+ "dinov2": {"url": "https://github.com/facebookresearch/dinov2", "commit": "7764ea0f912e53c92e82eb78a2a1631e92725fc8", "licence": "Apache-2.0", "drop": ["notebooks"]},
+ "scrd4ad": {"url": "https://github.com/MedAITech/SCRD4AD", "commit": "cc64fa946ee22b4f43639b8b5a6597fce0d7f00b", "licence": "academic research use, licence file not present"},
+ "dinomaly2": {"url": "https://github.com/guojiajeremy/Dinomaly2", "commit": "1745c613a7079117798fdba42c6664d9f45820ce", "licence": "Apache-2.0 (README)", "drop": ["im"]},
+ "itermask3d": {"url": "https://github.com/ZiyunLiang/IterMask3D", "commit": "3082266aee078797ced8fac6ddb24628810ad279", "licence": "MIT (README)", "drop": ["img", "artefacts"]},
+ "strega": {"url": "https://github.com/soumickmj/StRegA", "commit": "1ae7487d6ecc3d221df0b9afa9b5f5f2911c678b", "licence": "none stated; by an author of this repository", "drop": ["Pipeline.ipynb"]}
+}

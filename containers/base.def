@@ -1,0 +1,39 @@
+Bootstrap: docker
+From: python:3.12-slim
+
+# Everything that rarely changes: Python environment, FSL (flirt, fast, bet with source), HD-BET with weights. No code of MIRTO.
+# mirto.def is built on it. `containers/build.sh mirto` runs all steps.
+
+%files
+    containers/requirements.lock /opt/mirto/requirements.lock
+    containers/install_fsl.py /opt/mirto/install_fsl.py
+    containers/fsl.lock.json /opt/mirto/fsl.lock.json
+    licences/FSL.txt /opt/fsl/LICENCE.FSL
+    weights/hdbet /opt/mirto/hdbet
+
+%post
+    set -e
+    export PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+    mkdir /opt/tmp && export TMPDIR=/opt/tmp  # /tmp is the one of the host here, often too small for torch
+    apt-get -o APT::Sandbox::User=root update  # apt cannot change to its own user in a build without root rights
+    apt-get -o APT::Sandbox::User=root install -y --no-install-recommends libgomp1 git
+    rm -rf /var/lib/apt/lists/*
+    pip install --require-hashes -r /opt/mirto/requirements.lock
+    python -m venv /opt/tmp/build && /opt/tmp/build/bin/pip install zstandard==0.25.0
+    /opt/tmp/build/bin/python /opt/mirto/install_fsl.py /opt/mirto/fsl.lock.json /opt/fsl
+    rm -rf /opt/tmp /opt/mirto/install_fsl.py
+    mkdir -p /opt/mirto/weights /opt/mirto/upstream /work
+    chmod -R a+rX /opt/mirto /opt/fsl  # files keep the modes of the host; a setuid Singularity reads them as another user
+
+%environment
+    export MIRTO_WEIGHTS=/opt/mirto/weights MIRTO_UPSTREAM=/opt/mirto/upstream MIRTO_HDBET=/opt/mirto/hdbet
+    export MIRTO_LICENCES=/opt/mirto/licences FSLDIR=/opt/fsl FSLOUTPUTTYPE=NIFTI_GZ
+    export HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 DO_NOT_TRACK=1 PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1
+    export MPLCONFIGDIR=${TMPDIR:-/tmp}/mpl-$(id -u) LC_ALL=C.UTF-8
+    # empty, not unset: apptainer passes the variable of the user on when it is unset here
+    export PYTHONPATH= PYTHONHOME=
+
+%labels
+    Author Soumick Chatterjee
+    Version 0.2.0
+    Usage Research use only. Non-commercial (contains FSL).

@@ -1,0 +1,456 @@
+diff --git a/train_REFLECT-2.py b/train_REFLECT-2.py
+index 2117900..20b573c 100644
+--- a/train_REFLECT-2.py
++++ b/train_REFLECT-2.py
+@@ -5,6 +5,7 @@ torch.backends.cudnn.allow_tf32 = True
+ import torch.distributed as dist
+ from torch.nn.parallel import DistributedDataParallel as DDP
+ from torch.utils.data import DataLoader
++from torch.utils.data.distributed import DistributedSampler
+ from torchvision import transforms
+ import numpy as np
+ from time import time
+@@ -20,8 +21,14 @@ from scipy.ndimage import gaussian_filter
+ from medical_models import UNET_models
+ from transformers import get_cosine_schedule_with_warmup
+ from MedicalDataLoader import BraTS2021Dataset, ATLASDataset
++from NiftiDataLoader import NiftiHealthyDataset
+ from huggingface_hub import hf_hub_download
+ 
++try:
++    import wandb
++except ImportError:
++    wandb = None
++
+ 
+ 
+ #################################################################################
+@@ -112,7 +119,7 @@ def main(args):
+ 
+     try:
+         ckpt = args.REFLECT_1_path
+-        state_dict = torch.load(ckpt)['model']
++        state_dict = torch.load(ckpt, map_location='cpu', weights_only=False)['model']
+     except:
+         raise Exception('REFLECT-1 trained model could not be found or it is not consistent with model params.')
+     
+@@ -120,22 +127,37 @@ def main(args):
+     logger.info('First velocity model loaded')
+         
+ 
+-    first_velocity_model = deepcopy(model).to(device)  # Create an EMA of the model for use after training
++    first_velocity_model = deepcopy(model).to(device)  # frozen teacher (REFLECT-1)
+     requires_grad(first_velocity_model, False)
+ 
++    # Resume the student (REFLECT-2) from its own checkpoint if one exists.
++    resume_ckpt = None
++    if args.last_trained_epoch != 0:
++        try:
++            student_ckpts = sorted(glob(f'{args.results_dir}/*/checkpoints/last.pt'))
++            if len(student_ckpts) > 0:
++                resume_ckpt = torch.load(student_ckpts[-1], map_location='cpu', weights_only=False)
++                logger.info(model.load_state_dict(resume_ckpt['model']))
++                args.last_trained_epoch = int(resume_ckpt.get('epoch', args.last_trained_epoch))
++                logger.info(f'*** Resuming REFLECT-2 student from {student_ckpts[-1]} (epoch {args.last_trained_epoch}) ***')
++        except Exception as e:
++            logger.info(f'*** No REFLECT-2 checkpoint to resume ({e}), starting from epoch 0 ***')
++            args.last_trained_epoch = 0
++            resume_ckpt = None
++
+     model = DDP(model.to(device), device_ids=[rank])
+ 
+ 
+     if args.vae == 'kl_f4':
+         vae_model_path = hf_hub_download(repo_id="farzadbz/Medical-VAE", filename="VAE-Medical-klf4.pt")
+-        vae = torch.load(vae_model_path)
++        vae = torch.load(vae_model_path, weights_only=False)
+         embedding_dim = 3
+         compression_factor = 4
+ 
+ 
+     elif args.vae == 'kl_f8':
+         vae_model_path = hf_hub_download(repo_id="farzadbz/Medical-VAE", filename="VAE-Medical-klf8.pt")
+-        vae = torch.load(vae_model_path)
++        vae = torch.load(vae_model_path, weights_only=False)
+         embedding_dim = 4
+         compression_factor = 8
+         
+@@ -153,10 +175,16 @@ def main(args):
+     
+     if args.dataset == 'BraTS':
+         dataset = BraTS2021Dataset('train', rootdir=args.data_dir, transform=transform, image_size=args.image_size, augment=args.augmentation, modality=args.modality, embedding_dim=embedding_dim, compression_factor=compression_factor, dtd_emb_dir=os.path.join(args.dtd_dir, f'dtd_embeddings_medical_{args.vae}.npy'))
+-        loader = DataLoader(dataset, batch_size=args.global_batch_size, shuffle=True, num_workers=4, drop_last=False)
++    elif args.dataset == 'NIFTI':
++        dataset = NiftiHealthyDataset(cache_dir=args.cache_dir, transform=transform, image_size=args.image_size, augment=args.augmentation, embedding_dim=embedding_dim, compression_factor=compression_factor, dtd_emb_dir=os.path.join(args.dtd_dir, f'dtd_embeddings_medical_{args.vae}.npy'))
+     else:
+         dataset = ATLASDataset('train', rootdir=args.data_dir, transform=transform, image_size=args.image_size, augment=args.augmentation, modality=args.modality, embedding_dim=embedding_dim, compression_factor=compression_factor, dtd_emb_dir=os.path.join(args.dtd_dir, f'dtd_embeddings_medical_{args.vae}.npy'))
+-        loader = DataLoader(dataset, batch_size=args.global_batch_size, shuffle=True, num_workers=4, drop_last=False)
++
++    # DistributedSampler so each rank sees a disjoint shard.
++    world_size = dist.get_world_size()
++    per_gpu_batch = args.global_batch_size // world_size
++    sampler = DistributedSampler(dataset, num_replicas=world_size, rank=rank, shuffle=True, seed=args.global_seed)
++    loader = DataLoader(dataset, batch_size=per_gpu_batch, shuffle=False, sampler=sampler, num_workers=args.num_workers, pin_memory=True, drop_last=True)
+         
+         
+     if args.global_batch_size < 64:
+@@ -176,6 +204,31 @@ def main(args):
+         num_training_steps=args.epochs*2,
+     )
+ 
++    # Restore optimizer/scheduler state when resuming a full checkpoint.
++    scheduler_restored = False
++    if resume_ckpt is not None:
++        if resume_ckpt.get('opt') is not None:
++            try:
++                opt.load_state_dict(resume_ckpt['opt'])
++                logger.info('Restored optimizer state from checkpoint.')
++            except Exception as e:
++                logger.info(f'Could not restore optimizer state: {e}')
++        if resume_ckpt.get('scheduler') is not None:
++            try:
++                scheduler.load_state_dict(resume_ckpt['scheduler'])
++                scheduler_restored = True
++                logger.info('Restored scheduler state from checkpoint.')
++            except Exception as e:
++                logger.info(f'Could not restore scheduler state: {e}')
++    del resume_ckpt
++
++    # Weights & Biases logging (rank 0 only).
++    use_wandb = (rank == 0) and (wandb is not None) and (not args.no_wandb)
++    if use_wandb:
++        wandb.init(project=args.wandb_project, entity=args.wandb_entity,
++                   name=os.path.basename(args.experiment_dir), config=vars(args),
++                   resume="allow", dir=args.experiment_dir)
++
+     # Prepare models for training:
+     model.train()  # important! This enables embedding dropout for classifier-free guidance
+     first_velocity_model.eval()  # important! This enables embedding dropout for classifier-free guidance
+@@ -188,7 +241,12 @@ def main(args):
+ 
+     logger.info(f"Training for {adjusted_epochs} epochs...")
+     
+-    for epoch in range(adjusted_epochs):
++    # Advance the scheduler to the resume point only if its state was not restored.
++    if (args.last_trained_epoch > 0) and (not scheduler_restored):
++        for _ in range(args.last_trained_epoch):
++            scheduler.step()
++    for epoch in range(args.last_trained_epoch, adjusted_epochs):
++        sampler.set_epoch(epoch)
+         logger.info(f"Beginning epoch {epoch}...")
+         for ii, (x, replacement, mask) in enumerate(loader):
+             x = x.to(device)
+@@ -237,6 +295,11 @@ def main(args):
+                 avg_loss = avg_loss.item() / dist.get_world_size()
+ 
+                 logger.info(f"(step={train_steps:07d}) MSE Loss: {avg_loss:.4f}, Train Steps/Sec: {steps_per_sec:.2f}")
++                if use_wandb:
++                    wandb.log({"train/mse_loss": avg_loss,
++                               "train/steps_per_sec": steps_per_sec,
++                               "train/lr": scheduler.get_last_lr()[0],
++                               "epoch": epoch}, step=train_steps)
+                 # Reset monitoring variables:
+                 running_loss = 0
+                 log_steps = 0
+@@ -244,21 +307,29 @@ def main(args):
+ 
+         scheduler.step()
+         
+-        if epoch % args.ckpt_every == 0 and epoch>0:
++        if (epoch % args.ckpt_every == 0 and epoch>0) or epoch == adjusted_epochs - 1:
+             
+             if rank == 0: 
+-                # Save checkpoint:
++                # Save full checkpoint (model + optimizer + scheduler + epoch).
+                 checkpoint = {
+                     "model": model.module.state_dict(),
+-                    # "opt": opt.state_dict(),
+-                    "args": args
++                    "opt": opt.state_dict(),
++                    "scheduler": scheduler.state_dict(),
++                    "epoch": epoch + 1,
++                    "args": args,
+                 }
+                 checkpoint_path = f"{args.checkpoint_dir}/last.pt"
+                 torch.save(checkpoint, checkpoint_path)
+                 logger.info(f"Saved checkpoint to {checkpoint_path}")
++                with open(f'{args.experiment_dir}/args.yml', 'w') as f:
++                    args.last_trained_epoch = epoch + 1
++                    yaml.dump(vars(args), f, default_flow_style=False)
++            dist.barrier()
+ 
+ 
+     logger.info("Done!")
++    if use_wandb:
++        wandb.finish()
+     cleanup()
+ 
+ if __name__ == "__main__":
+@@ -274,13 +345,18 @@ if __name__ == "__main__":
+     parser.add_argument("--local-rank", type=int, default=0)
+     parser.add_argument("--data-dir", type=str, default='.')
+     parser.add_argument("--dtd-dir", type=str, default='.')
++    parser.add_argument("--cache-dir", type=str, default=None, help="Slice cache dir for --dataset NIFTI; defaults to the value stored in REFLECT-1 args.yml.")
+     parser.add_argument("--REFLECT-1-path", type=str, default='.')
+     parser.add_argument("--augmentation", type=lambda v: True if v.lower() in ('yes','true','t','y','1') else False, default=True)
+     parser.add_argument("--max-objects", type=int, default=4)
+     parser.add_argument("--backward-steps", type=int, default=5)
++    parser.add_argument("--wandb-project", type=str, default="REFLECT")
++    parser.add_argument("--wandb-entity", type=str, default=None)
++    parser.add_argument("--no-wandb", action="store_true", help="Disable Weights & Biases logging.")
+     
+ 
+     args = parser.parse_args()
++    args.last_trained_epoch = 0
+     try:
+         with open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(args.REFLECT_1_path))), 'args.yml'), 'r') as file:
+             config = yaml.safe_load(file)  
+@@ -288,11 +364,22 @@ if __name__ == "__main__":
+         args.image_size = int(config['image_size'])
+         args.modality = config['modality']
+         args.vae = config['vae']
+-        args.model = config['model']          
++        args.model = config['model']
++        if args.cache_dir is None:
++            args.cache_dir = config.get('cache_dir', '.')
+     except:
+         raise Exception("YAML config file could not be found in the parent folder of REFLECT-1-path")
+ 
+ 
+ 
+     args.results_dir = f"./REFLECT-2_{args.dataset}_{args.model}_{args.modality}_{args.image_size}_{args.vae}"
++    # Resume: pick up last_trained_epoch from the most recent stage-2 experiment.
++    _prev = sorted(glob(f'{args.results_dir}/*/args.yml'))
++    if len(_prev) > 0:
++        try:
++            with open(_prev[-1], 'r') as f:
++                _pc = yaml.safe_load(f)
++            args.last_trained_epoch = int(_pc.get('last_trained_epoch', 0))
++        except Exception:
++            args.last_trained_epoch = 0
+     main(args)
+diff --git a/train_REFLECT.py b/train_REFLECT.py
+index b6a5011..5aa935a 100644
+--- a/train_REFLECT.py
++++ b/train_REFLECT.py
+@@ -5,6 +5,7 @@ torch.backends.cudnn.allow_tf32 = True
+ import torch.distributed as dist
+ from torch.nn.parallel import DistributedDataParallel as DDP
+ from torch.utils.data import DataLoader
++from torch.utils.data.distributed import DistributedSampler
+ from torchvision import transforms
+ import numpy as np
+ from time import time
+@@ -19,8 +20,14 @@ from scipy.ndimage import gaussian_filter
+ from medical_models import UNET_models
+ from transformers import get_cosine_schedule_with_warmup
+ from MedicalDataLoader import BraTS2021Dataset, ATLASDataset
++from NiftiDataLoader import NiftiHealthyDataset
+ from huggingface_hub import hf_hub_download
+ 
++try:
++    import wandb
++except ImportError:
++    wandb = None
++
+ 
+ #################################################################################
+ #                             Training Helper Functions                         #
+@@ -87,12 +94,12 @@ def main(args):
+ 
+ 
+     # Setup an experiment folder:
+-    if rank == 0:
+-        
+-        if os.path.exists(f'{args.results_dir}/args.yml'):
+-            with open(f'{args.results_dir}/args.yml', 'r') as file:
+-                config = yaml.safe_load(file)  
+-                args.last_trained_epoch = int(config['last_trained_epoch'])
++    # All ranks read last_trained_epoch so the resume path (and optimizer/
++    # scheduler state restore) is consistent across the whole DDP group.
++    if os.path.exists(f'{args.results_dir}/args.yml'):
++        with open(f'{args.results_dir}/args.yml', 'r') as file:
++            config = yaml.safe_load(file)
++            args.last_trained_epoch = int(config.get('last_trained_epoch', 0))
+ 
+ 
+     # Create model:
+@@ -103,16 +110,21 @@ def main(args):
+         in_channels = out_channels = 4
+         
+     model = UNET_models[args.model](in_channels=in_channels, out_channels=out_channels)
+-    if args.last_trained_epoch != 0 :
++    if args.weights:  # fine-tuning: start from released weights
++        from safetensors.torch import load_file
++        logger.info(model.load_state_dict(load_file(args.weights)))
++    resume_ckpt = None  # full checkpoint dict (model+opt+sched+epoch) loaded if resuming
++    if args.last_trained_epoch != 0:
+         try:
+-            ckpt = sorted(glob(f'{args.results_dir}/*/checkpoints/last.pt'))[-1]
+-            state_dict = torch.load(ckpt)['model']
+-            logger.info(model.load_state_dict(state_dict))
+-            logger.info(f'*** A trained model found, starting from epoch {args.last_trained_epoch} ***')
+-        except:
+-            logger.info('*** No trained model could be found, starting from epoch 0 ***')
++            ckpt_path = sorted(glob(f'{args.results_dir}/*/checkpoints/last.pt'))[-1]
++            resume_ckpt = torch.load(ckpt_path, map_location='cpu', weights_only=False)
++            logger.info(model.load_state_dict(resume_ckpt['model']))
++            args.last_trained_epoch = int(resume_ckpt.get('epoch', args.last_trained_epoch))
++            logger.info(f'*** A trained model found ({ckpt_path}), resuming from epoch {args.last_trained_epoch} ***')
++        except Exception as e:
++            logger.info(f'*** No trained model could be found ({e}), starting from epoch 0 ***')
+             args.last_trained_epoch = 0
+-            pass
++            resume_ckpt = None
+ 
+ 
+     if rank == 0:
+@@ -126,14 +138,14 @@ def main(args):
+ 
+     if args.vae == 'kl_f4':
+         vae_model_path = hf_hub_download(repo_id="farzadbz/Medical-VAE", filename="VAE-Medical-klf4.pt")
+-        vae = torch.load(vae_model_path)
++        vae = torch.load(vae_model_path, weights_only=False)
+         embedding_dim = 3
+         compression_factor = 4
+ 
+ 
+     elif args.vae == 'kl_f8':
+         vae_model_path = hf_hub_download(repo_id="farzadbz/Medical-VAE", filename="VAE-Medical-klf8.pt")
+-        vae = torch.load(vae_model_path)
++        vae = torch.load(vae_model_path, weights_only=False)
+         embedding_dim = 4
+         compression_factor = 8
+         
+@@ -151,10 +163,17 @@ def main(args):
+     
+     if args.dataset == 'BraTS':
+         dataset = BraTS2021Dataset('train', rootdir=args.data_dir, transform=transform, image_size=args.image_size, augment=args.augmentation, modality=args.modality, embedding_dim=embedding_dim, compression_factor=compression_factor, dtd_emb_dir=os.path.join(args.dtd_dir, f'dtd_embeddings_medical_{args.vae}.npy'))
+-        loader = DataLoader(dataset, batch_size=args.global_batch_size, shuffle=True, num_workers=4, drop_last=False)
++    elif args.dataset == 'NIFTI':
++        dataset = NiftiHealthyDataset(cache_dir=args.cache_dir, transform=transform, image_size=args.image_size, augment=args.augmentation, embedding_dim=embedding_dim, compression_factor=compression_factor, dtd_emb_dir=os.path.join(args.dtd_dir, f'dtd_embeddings_medical_{args.vae}.npy'))
+     else:
+         dataset = ATLASDataset('train', rootdir=args.data_dir, transform=transform, image_size=args.image_size, augment=args.augmentation, modality=args.modality, embedding_dim=embedding_dim, compression_factor=compression_factor, dtd_emb_dir=os.path.join(args.dtd_dir, f'dtd_embeddings_medical_{args.vae}.npy'))
+-        loader = DataLoader(dataset, batch_size=args.global_batch_size, shuffle=True, num_workers=4, drop_last=False)
++
++    # DistributedSampler so each rank sees a disjoint shard (avoids redundant
++    # batches across GPUs). Per-GPU batch = global_batch_size / world_size.
++    world_size = dist.get_world_size()
++    per_gpu_batch = args.global_batch_size // world_size
++    sampler = DistributedSampler(dataset, num_replicas=world_size, rank=rank, shuffle=True, seed=args.global_seed)
++    loader = DataLoader(dataset, batch_size=per_gpu_batch, shuffle=False, sampler=sampler, num_workers=args.num_workers, pin_memory=True, drop_last=True)
+     
+     if args.global_batch_size < 64:
+         accumulation_steps = 4
+@@ -173,6 +192,31 @@ def main(args):
+         num_training_steps=args.epochs*2,
+     )
+ 
++    # Restore optimizer/scheduler state when resuming a full checkpoint.
++    scheduler_restored = False
++    if resume_ckpt is not None:
++        if resume_ckpt.get('opt') is not None:
++            try:
++                opt.load_state_dict(resume_ckpt['opt'])
++                logger.info('Restored optimizer state from checkpoint.')
++            except Exception as e:
++                logger.info(f'Could not restore optimizer state: {e}')
++        if resume_ckpt.get('scheduler') is not None:
++            try:
++                scheduler.load_state_dict(resume_ckpt['scheduler'])
++                scheduler_restored = True
++                logger.info('Restored scheduler state from checkpoint.')
++            except Exception as e:
++                logger.info(f'Could not restore scheduler state: {e}')
++    del resume_ckpt
++
++    # Weights & Biases logging (rank 0 only).
++    use_wandb = (rank == 0) and (wandb is not None) and (not args.no_wandb)
++    if use_wandb:
++        wandb.init(project=args.wandb_project, entity=args.wandb_entity,
++                   name=os.path.basename(args.experiment_dir), config=vars(args),
++                   resume="allow", dir=args.experiment_dir)
++
+     # Prepare models for training:
+     model.train()  # important! This enables embedding dropout for classifier-free guidance
+ 
+@@ -184,10 +228,13 @@ def main(args):
+ 
+     logger.info(f"Training for {adjusted_epochs} epochs...")
+     
+-    for epoch in range(args.last_trained_epoch):
+-        scheduler.step()
++    # Advance the scheduler to the resume point only if its state was not restored
++    # directly (scheduler is stepped once per epoch).
++    if (args.last_trained_epoch > 0) and (not scheduler_restored):
++        for _ in range(args.last_trained_epoch):
++            scheduler.step()
+     for epoch in range(args.last_trained_epoch, adjusted_epochs):
+-        # sampler.set_epoch(epoch)
++        sampler.set_epoch(epoch)
+         logger.info(f"Beginning epoch {epoch}...")
+         for ii, (x, replacement, mask) in enumerate(loader):
+             x = x.to(device)
+@@ -227,6 +274,11 @@ def main(args):
+                 avg_loss = avg_loss.item() / dist.get_world_size()
+ 
+                 logger.info(f"(step={train_steps:07d}) MSE Loss: {avg_loss:.4f}, Train Steps/Sec: {steps_per_sec:.2f}")
++                if use_wandb:
++                    wandb.log({"train/mse_loss": avg_loss,
++                               "train/steps_per_sec": steps_per_sec,
++                               "train/lr": scheduler.get_last_lr()[0],
++                               "epoch": epoch}, step=train_steps)
+                 # Reset monitoring variables:
+                 running_loss = 0
+                 log_steps = 0
+@@ -234,14 +286,16 @@ def main(args):
+ 
+         scheduler.step()
+         
+-        if epoch % args.ckpt_every == 0 and epoch>0:
++        if (epoch % args.ckpt_every == 0 and epoch>0) or epoch == adjusted_epochs - 1:
+             
+             if rank == 0: 
+-                # Save checkpoint:
++                # Save full checkpoint (model + optimizer + scheduler + epoch).
+                 checkpoint = {
+                     "model": model.module.state_dict(),
+-                    # "opt": opt.state_dict(),
+-                    "args": args
++                    "opt": opt.state_dict(),
++                    "scheduler": scheduler.state_dict(),
++                    "epoch": epoch + 1,
++                    "args": args,
+                 }
+                 checkpoint_path = f"{args.checkpoint_dir}/last.pt"
+                 torch.save(checkpoint, checkpoint_path)
+@@ -254,12 +308,14 @@ def main(args):
+             
+     
+     logger.info("Done!")
++    if use_wandb:
++        wandb.finish()
+     cleanup()
+ 
+ if __name__ == "__main__":
+ 
+     parser = argparse.ArgumentParser()
+-    parser.add_argument("--dataset", type=str, choices=['BraTS', 'ATLAS'], default="BraTS")
++    parser.add_argument("--dataset", type=str, choices=['BraTS', 'ATLAS', 'NIFTI'], default="BraTS")
+     parser.add_argument("--model", type=str, choices=['UNet_XS', 'UNet_S', 'UNet_M', 'UNet_L', 'UNet_XL'], default="UNet_L")
+     parser.add_argument("--image-size", type=int, choices=[128, 256], default=256)
+     parser.add_argument("--modality", type=str, choices=['T1', 'T2', 'FLAIR', 'T1CE'], default="T1")
+@@ -275,8 +331,13 @@ if __name__ == "__main__":
+     parser.add_argument("--local-rank", type=int, default=0)
+     parser.add_argument("--data-dir", type=str, default='.')
+     parser.add_argument("--dtd-dir", type=str, default='.')
++    parser.add_argument("--weights", type=str, default=None, help="Released model.safetensors to start from (fine-tuning).")
++    parser.add_argument("--cache-dir", type=str, default='.', help="Slice cache dir for --dataset NIFTI (from prepare_nifti_slices.py).")
+     parser.add_argument("--augmentation", type=lambda v: True if v.lower() in ('yes','true','t','y','1') else False, default=True)
+     parser.add_argument("--max-objects", type=int, default=4)
++    parser.add_argument("--wandb-project", type=str, default="REFLECT")
++    parser.add_argument("--wandb-entity", type=str, default=None)
++    parser.add_argument("--no-wandb", action="store_true", help="Disable Weights & Biases logging.")
+ 
+     args = parser.parse_args()
+     args.last_trained_epoch = 0

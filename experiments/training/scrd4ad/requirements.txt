@@ -1,0 +1,12 @@
+torch==2.7.1
+torchvision==0.22.1
+matplotlib
+nibabel
+numba
+numpy<2.3
+opencv-python-headless
+pandas
+safetensors
+scikit-image
+scikit-learn
+scipy

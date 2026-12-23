@@ -1,0 +1,15 @@
+torch==2.7.1
+torchvision==0.22.1
+nibabel
+numpy<2.3
+safetensors
+scipy
+faiss-cpu
+matplotlib
+opencv-python-headless
+pandas
+pillow
+pyyaml
+scikit-learn
+tifffile
+tqdm

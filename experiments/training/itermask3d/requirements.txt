@@ -1,0 +1,13 @@
+torch==2.7.1
+torchvision==0.22.1
+nibabel
+numpy<2.3
+safetensors
+scipy
+matplotlib
+monai
+scikit-image
+scikit-learn
+SimpleITK
+torchio
+tqdm
