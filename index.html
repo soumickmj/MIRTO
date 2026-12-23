@@ -64,6 +64,7 @@
     <a href="#protocol">Protocol</a>
     <a href="#findings">Findings</a>
     <a href="#hypotheses">Hypotheses</a>
+    <a href="#software">Software</a>
     <a href="#bibtex">Cite</a>
   </div>
 </nav>
@@ -114,9 +115,15 @@
               </a>
             </span>
             <span class="link-block">
-              <a class="button is-pending" href="https://github.com/soumickmj/MIRTO" target="_blank" rel="noopener" title="The evaluator and analysis code will be released in this repository">
+              <a class="button" href="https://github.com/soumickmj/MIRTO" target="_blank" rel="noopener">
                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
-                Code <span class="pill-note">soon</span>
+                Code
+              </a>
+            </span>
+            <span class="link-block">
+              <a class="button" href="https://huggingface.co/soumickmj/MIRTO-containers" target="_blank" rel="noopener">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6.5v11L12 22l9-4.5v-11L12 2zm0 2.2 6 3-6 3-6-3 6-3zM5 9l6 3v7.3l-6-3V9zm8 10.3V12l6-3v7.3l-6 3z"/></svg>
+                Container and weights
               </a>
             </span>
             <span class="link-block">
@@ -139,7 +146,7 @@
 
   <div class="notice" role="note">
     <span class="dot" aria-hidden="true"></span>
-    <p><strong>The preprint is out.</strong> Read it on <a href="https://arxiv.org/abs/2610.02136" target="_blank" rel="noopener">arXiv (2610.02136)</a>. The evaluator, the analysis code, the hypotheses with their decision criteria and the reporting checklist will be released in the <a href="https://github.com/soumickmj/MIRTO" target="_blank" rel="noopener">MIRTO repository</a>.</p>
+    <p><strong>Code, container and weights are out.</strong> The <a href="https://github.com/soumickmj/MIRTO" target="_blank" rel="noopener">repository</a> holds the evaluator, the analysis code, the hypotheses with their decision criteria and the reporting checklist, and runs nine anomaly segmentation methods; <a href="#software">see how</a>. The preprint is on <a href="https://arxiv.org/abs/2610.02136" target="_blank" rel="noopener">arXiv (2610.02136)</a>.</p>
   </div>
 
   <!-- Key numbers -->
@@ -512,7 +519,7 @@
         <li>Report paired intervals with a declared multiplicity correction.</li>
         <li>Train competing methods on the same healthy data, or say plainly that they were not.</li>
       </ol>
-      <p>The checklist released with the code expands this list.</p>
+      <p>The <a href="https://github.com/soumickmj/MIRTO/blob/HEAD/docs/reporting-checklist.md" target="_blank" rel="noopener">checklist in the repository</a> expands this list.</p>
 
       <details class="limits">
         <summary>Limitations, as stated in the paper</summary>
@@ -521,8 +528,35 @@
     </div>
   </section>
 
+  <!-- Software -->
+  <section class="mirto-section is-tinted" id="software">
+    <div class="container content">
+      <p class="eyebrow">Software</p>
+      <h2 class="title">Nine methods, one command</h2>
+      <p>The MIRTO container runs REFLECT, UCCD, cDDPM and AnomalyDINO, the four methods of the paper, and five more: SCRD4AD, MAD-AD, Dinomaly2, IterMask3D and StRegA. All were trained on healthy brains only, and the weights are included. The input is a T2-weighted scan, as NIfTI or DICOM; skull stripping and registration to SRI24 are done for you.</p>
+      <div class="bib">
+        <button class="copy" type="button" data-target="runcode">Copy</button>
+<pre id="runcode"><code>apptainer pull https://huggingface.co/soumickmj/MIRTO-containers/resolve/main/mirto-0.2.0.sif
+apptainer run --nv --bind /path/to/my/scans:/data:ro --bind $PWD:/work --pwd /work mirto-0.2.0.sif \
+    infer --method all --input /data/t2.nii.gz --output results</code></pre>
+      </div>
+      <div class="table-wrap">
+        <table class="htable">
+          <thead><tr><th>Result</th><th>How it is decided</th><th>File</th></tr></thead>
+          <tbody>
+            <tr><td><b>Anomaly map</b></td><td>Score of the method, in standard deviations from healthy tissue</td><td>map_native.nii.gz</td></tr>
+            <tr><td><b>Segmentation</b></td><td>Map above a threshold, set on validation scans for a false-positive budget of 5, 10, 20 or 40&nbsp;cm³</td><td>mask_native.nii.gz</td></tr>
+            <tr><td><b>Slice: true or false</b></td><td>More than the slice's share of the budget is segmented</td><td>slices.csv</td></tr>
+            <tr><td><b>Volume: true or false</b></td><td>More than the budget is segmented</td><td>summary.csv</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p style="margin-top:1.4rem"><a href="https://github.com/soumickmj/MIRTO/blob/HEAD/docs/index.md" target="_blank" rel="noopener">Documentation</a> &middot; <a href="https://github.com/soumickmj/MIRTO/blob/HEAD/docs/methods.md" target="_blank" rel="noopener">The nine methods</a> &middot; <a href="https://github.com/soumickmj/MIRTO/blob/HEAD/docs/results.md" target="_blank" rel="noopener">Results and decision rules</a> &middot; <a href="https://github.com/soumickmj/MIRTO/blob/HEAD/docs/evaluation.md" target="_blank" rel="noopener">The evaluator</a> &middot; <a href="https://huggingface.co/soumickmj/MIRTO-containers" target="_blank" rel="noopener">Container and weights</a>. Research use only; non-commercial, because the container includes FSL.</p>
+    </div>
+  </section>
+
   <!-- BibTeX -->
-  <section class="mirto-section is-tinted" id="bibtex">
+  <section class="mirto-section" id="bibtex">
     <div class="container content">
       <p class="eyebrow">Citation</p>
       <h2 class="title">BibTeX</h2>
@@ -543,7 +577,7 @@
   </section>
 
   <!-- Contact -->
-  <section class="mirto-section" id="contact">
+  <section class="mirto-section is-tinted" id="contact">
     <div class="container">
       <p class="eyebrow">Contact</p>
       <h2 class="title">Get in touch</h2>

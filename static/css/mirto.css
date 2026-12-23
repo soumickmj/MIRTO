@@ -69,8 +69,6 @@ body { background: var(--paper); color: var(--ink); font-family: var(--sans); }
   box-shadow: none; transition: background .2s, border-color .2s, transform .2s;
 }
 .publication-links .button:hover { background: rgba(127,195,201,0.18); border-color: var(--teal-soft); color: #fff; transform: translateY(-1px); }
-.publication-links .button.is-pending { opacity: 0.62; cursor: default; }
-.publication-links .button.is-pending:hover { transform: none; background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.22); }
 .publication-links svg { width: 1em; height: 1em; fill: currentColor; flex: none; }
 .pill-note { font-size: 0.72rem; opacity: 0.85; border-left: 1px solid rgba(255,255,255,0.3); padding-left: 0.5rem; }
 
@@ -360,6 +358,7 @@ details.limits p { font-size: 0.92rem; }
 .f-stack { display: grid; gap: 1rem; }
 .content ol.checklist { list-style: none !important; margin-left: 0 !important; }
 .content .bib pre { background: var(--night) !important; color: #e6edf1 !important; }
+.content .bib pre code { background: none !important; color: inherit !important; }
 .content a:not(.button) { color: var(--teal); }
 .content a:not(.button):hover { color: var(--myrtle-2); }
 .scroll-hint { display: none; font-size: 0.78rem !important; color: var(--muted) !important; margin: 0.4rem 0 0 !important; }
