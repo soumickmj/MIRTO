@@ -1,0 +1,305 @@
+diff --git a/dataloader.py b/dataloader.py
+index 4ea167e..2ddfcc8 100644
+--- a/dataloader.py
++++ b/dataloader.py
+@@ -69,7 +69,10 @@ def get_data_loader_test(mod, path, file_txt, batch_size, num_workers, test_labe
+ def get_brats2021_train_transform_abnormalty_train1():
+     train_imtrans = Compose(
+         [
+-            EnsureChannelFirst(strict_check=True),
++            # channel_dim="no_channel" required for monai>=1.2 (paper used 1.0.1):
++            # inputs are plain 3D arrays with no channel metadata, so we tell
++            # EnsureChannelFirst to prepend a channel axis -> (1, H, W, D).
++            EnsureChannelFirst(strict_check=True, channel_dim="no_channel"),
+         ]
+     )
+     return train_imtrans
+diff --git a/train.py b/train.py
+index 11e82e6..621d3ad 100644
+--- a/train.py
++++ b/train.py
+@@ -1,11 +1,31 @@
++import os
++import glob
+ import torch
+ import time
+ import random
+ import numpy as np
++import torch.distributed as dist
++from torch.nn.parallel import DistributedDataParallel as DDP
++from torch.utils.data import DataLoader
++from torch.utils.data.distributed import DistributedSampler
+ from argumentlib import args
+ from Nets.unet3d import UNET3D
+-from torch.utils.tensorboard import SummaryWriter
+-from dataloader import get_data_loader
++from dataloader import get_data_loader, seed_worker
++
++# Use the file-system sharing strategy for DataLoader worker tensors. The default
++# file-descriptor strategy keeps prefetched batches in /dev/shm, which can be
++# exhausted on busy nodes with large 3D volumes and cause a worker to die with
++# "rebuild_storage_fd ... ConnectionResetError". This is a robustness-only change
++# and does not affect what data the model sees.
++torch.multiprocessing.set_sharing_strategy("file_system")
++
++# Optional Weights & Biases logging.
++try:
++    import wandb
++    _WANDB_AVAILABLE = True
++except Exception:
++    _WANDB_AVAILABLE = False
++
+ 
+ def mean_flat(tensor):
+     """
+@@ -14,8 +34,41 @@ def mean_flat(tensor):
+     return tensor.mean(dim=list(range(1, len(tensor.shape))))
+ 
+ 
++def setup_distributed():
++    """Initialise torch.distributed when launched via torchrun.
++
++    Returns (distributed, rank, local_rank, world_size).
++    Falls back to single-process / single-GPU when the env vars are absent.
++    """
++    world_size = int(os.environ.get("WORLD_SIZE", 1))
++    if world_size > 1:
++        rank = int(os.environ["RANK"])
++        local_rank = int(os.environ["LOCAL_RANK"])
++        dist.init_process_group(backend="nccl", init_method="env://")
++        torch.cuda.set_device(local_rank)
++        return True, rank, local_rank, world_size
++    return False, 0, 0, 1
++
++
++def find_latest_checkpoint(model_save_path):
++    """Return (path, epoch) of the newest *_checkpoint_Epoch_*.pt, or (None, -1)."""
++    ckpts = glob.glob(model_save_path + "_checkpoint_Epoch_*.pt")
++    best_path, best_epoch = None, -1
++    for c in ckpts:
++        try:
++            e = int(c.split("_checkpoint_Epoch_")[1].split(".pt")[0])
++        except (IndexError, ValueError):
++            continue
++        if e > best_epoch:
++            best_epoch, best_path = e, c
++    return best_path, best_epoch
++
++
+ if __name__ == "__main__":
+ 
++    distributed, rank, local_rank, world_size = setup_distributed()
++    is_main = rank == 0
++
+     save_name = args.save_name
+     workers = args.num_workers
+     train_batch_size = args.train_batch_size
+@@ -24,56 +77,107 @@ if __name__ == "__main__":
+     # learning rate drop
+     drop_learning_rate = True
+     drop_learning_rate_epoch = args.drop_learning_rate_epoch  # epoch at which to decrease the learning rate
+-    drop_learning_rate_value = 1e-4
++    drop_learning_rate_value = args.drop_learning_rate_value
+ 
+-    # parameter for data
+-    print("lr: ", lr)
+-    print("Workers: ", workers)
+-    print("Batch size: ", train_batch_size)
+-
+-    val_loaders = []
+-    img_path = {}
+-    filename_img = {}
++    if is_main:
++        print("lr: ", lr)
++        print("Workers: ", workers)
++        print("Batch size (per GPU): ", train_batch_size)
++        print("World size: ", world_size)
+ 
+     input_mod = args.train_modality
+     file_name_txt = args.train_file_name_txt
+-
+     data_path_train = args.train_data_path
+-    train_loader = get_data_loader(input_mod, data_path_train, file_txt=file_name_txt, batch_size=train_batch_size, num_workers=workers)
+ 
+-    print("Running on GPU:" + str(args.gpu_id))
+-    print("Running for epochs:" + str(args.epochs))
+-
+-    print("Running on local machine")
+-    cuda_id = "cuda:" + str(args.gpu_id)
+-    device = torch.device(cuda_id)
+-    torch.cuda.set_device(cuda_id)
+-
+-    print("batch size = ", train_batch_size)
++    # Build the dataset via the original loader, then (re)wrap it in a DataLoader
++    # with a DistributedSampler so each GPU sees a disjoint shard. dataloader.py
++    # itself is left untouched.
++    base_loader = get_data_loader(
++        input_mod, data_path_train, file_txt=file_name_txt,
++        batch_size=train_batch_size, num_workers=workers)
++    dataset = base_loader.dataset
++
++    if distributed:
++        train_sampler = DistributedSampler(dataset, num_replicas=world_size, rank=rank, shuffle=True)
++        train_loader = DataLoader(
++            dataset, batch_size=train_batch_size, sampler=train_sampler,
++            num_workers=workers, pin_memory=False, prefetch_factor=2,
++            worker_init_fn=seed_worker, drop_last=False)
++    else:
++        train_sampler = None
++        train_loader = DataLoader(
++            dataset, batch_size=train_batch_size, shuffle=True,
++            num_workers=workers, pin_memory=False, prefetch_factor=2,
++            worker_init_fn=seed_worker, drop_last=False)
++
++    # Device selection.
++    if distributed:
++        device = torch.device(f"cuda:{local_rank}")
++    else:
++        cuda_id = "cuda:" + str(args.gpu_id)
++        device = torch.device(cuda_id if torch.cuda.is_available() else "cpu")
++        if torch.cuda.is_available():
++            torch.cuda.set_device(device)
++
++    if is_main:
++        print("Running for epochs:" + str(args.epochs))
++        print("batch size (per GPU) = ", train_batch_size)
+ 
+     in_channels = 2
+     model = UNET3D(in_channels=in_channels).to(device)
+ 
+     optimizer = torch.optim.Adam(model.parameters(), lr=lr)
+ 
+-    epoched = 0
+-
+-    best_metric={}
+-    best_metric = -1
+-
+-    best_metric_epoch = -1
+-    metric_values = list()
++    # Output directory (default ./output, overridable via env).
++    output_dir = os.environ.get("ITM_OUTPUT_DIR", "./output")
++    if is_main:
++        os.makedirs(output_dir, exist_ok=True)
++    if distributed:
++        dist.barrier()
++    model_save_path = os.path.join(output_dir, save_name)
+ 
+-    # create save names for tensorboard logging
+-    log_save = "./output/" + args.save_name
+-    model_save_path = "./output/" + args.save_name
+-    writer = SummaryWriter(log_dir=log_save)
+-    data_size = len(train_loader)*train_batch_size
++    # ---- Resume from the newest checkpoint if one exists ----
++    epoched = 0
++    ckpt_path, ckpt_epoch = find_latest_checkpoint(model_save_path)
++    if ckpt_path is not None:
++        map_location = device if torch.cuda.is_available() else "cpu"
++        checkpoint = torch.load(ckpt_path, map_location=map_location)
++        model.load_state_dict(checkpoint["model_state_dict"])
++        optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
++        epoched = checkpoint["epoch"] + 1
++        if is_main:
++            print(f"Resumed from {ckpt_path} (epoch {checkpoint['epoch']}), continuing at epoch {epoched}")
++    else:
++        if is_main:
++            print("No checkpoint found, training from scratch")
++
++    if distributed:
++        model = DDP(model, device_ids=[local_rank], output_device=local_rank)
++
++    # ---- Weights & Biases (rank 0 only) ----
++    use_wandb = _WANDB_AVAILABLE and is_main
++    if use_wandb:
++        wandb.init(
++            project=os.environ.get("WANDB_PROJECT", "IterMask3D"),
++            name=save_name,
++            id=os.environ.get("WANDB_RUN_ID", save_name),
++            resume="allow",
++            config={
++                "lr": lr, "epochs": args.epochs, "batch_size_per_gpu": train_batch_size,
++                "world_size": world_size, "in_channels": in_channels,
++                "train_data_path": data_path_train, "modality": input_mod,
++            },
++        )
++
++    data_size = len(train_loader) * train_batch_size
+     scaler = torch.cuda.amp.GradScaler()
+-    device = 'cuda' if torch.cuda.is_available() else 'cpu'
+-    for epoch in range(epoched,args.epochs):
++
++    for epoch in range(epoched, args.epochs):
+         t1 = time.time()
+-        print(f"epoch {epoch + 1}/{args.epochs}")
++        if is_main:
++            print(f"epoch {epoch + 1}/{args.epochs}")
++        if distributed:
++            train_sampler.set_epoch(epoch)
+         model.train()
+         epoch_loss = 0
+         step = 0
+@@ -86,10 +190,10 @@ if __name__ == "__main__":
+         for batch_data in train_loader:
+             step += 1
+ 
+-            highfreq_data = batch_data[:,1:2,:,:,:].cuda()
+-            ground_truth = batch_data[:,0:1,:,:,:].cuda()
+-            brainmask_data = batch_data[:,2:3,:,:,:].cuda()
+-            mask_data = batch_data[:, 3:4, :, :, :].cuda()
++            highfreq_data = batch_data[:, 1:2, :, :, :].to(device)
++            ground_truth = batch_data[:, 0:1, :, :, :].to(device)
++            brainmask_data = batch_data[:, 2:3, :, :, :].to(device)
++            mask_data = batch_data[:, 3:4, :, :, :].to(device)
+ 
+             mask = (1 - mask_data) * brainmask_data
+             noise = torch.randn_like(ground_truth)
+@@ -107,25 +211,39 @@ if __name__ == "__main__":
+             scaler.update()
+ 
+             epoch_loss += loss.item()
+-            epoch_len = data_size  // train_batch_size
+-            writer.add_scalar("train_loss", loss.item(), epoch_len * epoch + step)
+-            writer.add_scalar("learning_rate", (optimizer.param_groups)[0]['lr'], epoch_len * epoch + step)
+-        epoch_loss /= step
+-        print(f"epoch {epoch + 1} average loss: {epoch_loss:.4f}")
++            if use_wandb:
++                epoch_len = max(1, data_size // train_batch_size)
++                wandb.log({
++                    "train_loss": loss.item(),
++                    "learning_rate": optimizer.param_groups[0]['lr'],
++                }, step=epoch_len * epoch + step)
++        epoch_loss /= max(1, step)
+         t2 = time.time()
+-        print('time', t2 - t1)
+-
+-
+-        if (epoch + 1) % args.save_epoch == 0:
++        if is_main:
++            print(f"epoch {epoch + 1} average loss: {epoch_loss:.4f}")
++            print('time', t2 - t1)
++            if use_wandb:
++                wandb.log({"epoch_loss": epoch_loss, "epoch": epoch + 1})
++
++        # rank-0-only checkpoint save (unwrap DDP so test.py loads a plain state_dict)
++        if (epoch + 1) % args.save_epoch == 0 and is_main:
++            model_to_save = model.module if distributed else model
+             model_save_name = model_save_path + "_Epoch_" + str(epoch) + ".pth"
+             opt_save_name = model_save_path + "_checkpoint_Epoch_" + str(epoch) + ".pt"
+-            torch.save(model.state_dict(), model_save_name)
++            torch.save(model_to_save.state_dict(), model_save_name)
+             torch.save({
+                 'epoch': epoch,
+-                'model_state_dict': model.state_dict(),
++                'model_state_dict': model_to_save.state_dict(),
+                 'optimizer_state_dict': optimizer.state_dict(),
+                 'loss': epoch_loss,
+             }, opt_save_name)
+             print("Saved Model")
++        if distributed:
++            dist.barrier()
++
++    if use_wandb:
++        wandb.finish()
++    if distributed:
++        dist.destroy_process_group()
+ 
+ 

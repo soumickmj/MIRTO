@@ -1,0 +1,330 @@
+diff --git a/requirements.txt b/requirements.txt
+index 8c2ff18..95af648 100644
+--- a/requirements.txt
++++ b/requirements.txt
+@@ -18,3 +18,4 @@ torchvision==0.18.1
+ tqdm==4.66.4
+ transformers==4.46.1
+ kornia==0.6.4
++wandb>=0.15.0
+diff --git a/train-MAD-AD.py b/train-MAD-AD.py
+index 0202887..5eac869 100644
+--- a/train-MAD-AD.py
++++ b/train-MAD-AD.py
+@@ -19,9 +19,14 @@ import os
+ import random
+ from models import UNET_models
+ import yaml
++import wandb
+ 
+ from diffusion_x0 import create_diffusion
+-from MedicalDataLoader import MedicalDataset
++try:
++    from MedicalDataLoader import MedicalDataset
++except ImportError:
++    MedicalDataset = None
++from NiftiDataLoader_v2 import NiftiSliceDataset, NiftiDatasetConfig
+ from transformers import get_cosine_schedule_with_warmup
+ 
+ from huggingface_hub import hf_hub_download
+@@ -163,13 +168,57 @@ def main(args):
+         os.makedirs(args.results_dir, exist_ok=True)  # Make results folder (holds all experiment subfolders)
+         with open(f'{args.results_dir}/args.yml', 'w') as f:
+             yaml.dump(vars(args), f, default_flow_style=False)   
++        
++        # Handle resumption or new experiment
++        if args.resume and args.experiment_name:
++            # Resume existing experiment
++            experiment_dir = f"{args.results_dir}/{args.experiment_name}"
++            experiment_index = int(args.experiment_name.split('-')[0])
++        elif args.experiment_name:
++            # Use custom experiment name
++            experiment_dir = f"{args.results_dir}/{args.experiment_name}"
++            experiment_index = int(args.experiment_name.split('-')[0]) if '-' in args.experiment_name else 0
++        else:
++            # Create new experiment with unique index
++            existing_experiments = glob(f"{args.results_dir}/*-{args.model}")
++            if existing_experiments:
++                # Find max existing index and increment
++                existing_indices = []
++                for exp in existing_experiments:
++                    try:
++                        idx = int(os.path.basename(exp).split('-')[0])
++                        existing_indices.append(idx)
++                    except ValueError:
++                        pass
++                experiment_index = max(existing_indices) + 1 if existing_indices else 0
++            else:
++                experiment_index = 0
++            experiment_dir = f"{args.results_dir}/{experiment_index:03d}-{args.model}"
+             
+-        experiment_index = len(glob(f"{args.results_dir}/*"))
+-        experiment_dir = f"{args.results_dir}/{experiment_index:03d}-{args.model}"  # Create an experiment folder
++            # Safety check: ensure directory doesn't exist
++            while os.path.exists(experiment_dir):
++                experiment_index += 1
++                experiment_dir = f"{args.results_dir}/{experiment_index:03d}-{args.model}"
++        
+         checkpoint_dir = f"{experiment_dir}/checkpoints"  # Stores saved model checkpoints
+         os.makedirs(checkpoint_dir, exist_ok=True)
+         logger = create_logger(experiment_dir)
+         logger.info(f"Experiment directory created at {experiment_dir}")
++        
++        # Initialize Weights & Biases
++        wandb_mode = os.environ.get("WANDB_MODE", "online" if args.wandb_entity else "disabled")
++        try:
++            wandb.init(
++                project="MAD-AD",
++                entity=args.wandb_entity if wandb_mode == "online" else None,
++                name=f"{args.model}_{args.modality}_exp{experiment_index:03d}",
++                config=vars(args),
++                dir=experiment_dir,
++                mode=wandb_mode
++            )
++        except Exception as e:
++            logger.warning(f"W&B initialization failed: {e}. Continuing without W&B.")
++            wandb.init(mode="disabled")
+     else:
+         logger = create_logger(None)
+ 
+@@ -180,6 +229,20 @@ def main(args):
+     model = DDP(model.to(device), device_ids=[rank])
+     diffusion = create_diffusion(timestep_respacing="ddim10", predict_xstart=True, sigma_small=False, learn_sigma = False, diffusion_steps=10)  # default: 10 steps, linear noise schedule
+ 
++    # Load checkpoint for resumption
++    start_epoch = 0
++    if args.resume:
++        if rank == 0:
++            logger.info(f"Resuming from checkpoint: {args.resume}")
++        checkpoint = torch.load(args.resume, map_location=f'cuda:{device}')
++        model.module.load_state_dict(checkpoint['model'])
++        if 'epoch' in checkpoint:
++            start_epoch = checkpoint['epoch'] + 1
++        if 'train_steps' in checkpoint:
++            train_steps = checkpoint['train_steps']
++        if rank == 0:
++            logger.info(f"Resumed from epoch {start_epoch}")
++
+     vae_model_path = hf_hub_download(repo_id="farzadbz/Medical-VAE", filename="VAE-Medical-klf8.pt")
+     
+     # Load the model
+@@ -196,16 +259,51 @@ def main(args):
+         transforms.Normalize(mean=[0.5], std=[0.5], inplace=True)
+     ])
+     
+-    dataset = MedicalDataset('train', rootdir=args.data_root, modality=args.modality, transform=transform, image_size=args.image_size, augment=args.augmentation)
+-    loader = DataLoader(dataset, batch_size=args.global_batch_size, shuffle=True, num_workers=4, drop_last=False)
++    # Use DistributedSampler for proper multi-GPU training
++    # Each GPU gets a different subset of the data
++    world_size = dist.get_world_size()
++    local_batch_size = args.global_batch_size // world_size
+     
++    # Choose data loader based on --dataset argument
++    if args.dataset:
++        # Use NIfTI-based data loader (memory-efficient version)
++        logger.info(f"Using NIfTI data loader for dataset: {args.dataset}")
++        data_config = NiftiDatasetConfig.get_config(args.dataset)
++        modality = data_config['modality']
++        
++        dataset = NiftiSliceDataset(
++            mode='train',
++            data_config=data_config,
++            modality=modality,
++            image_size=args.image_size,
++            augment=args.augmentation,
++        )
++        val_dataset = NiftiSliceDataset(
++            mode='val',
++            data_config=data_config,
++            modality=modality,
++            image_size=args.image_size,
++            augment=False,
++        )
++    else:
++        # Use PNG-based data loader (legacy)
++        dataset = MedicalDataset('train', rootdir=args.data_root, modality=args.modality, transform=transform, image_size=args.image_size, augment=args.augmentation)
++        val_dataset = MedicalDataset('val', rootdir=args.data_root, modality=args.modality, transform=transform, image_size=args.image_size, augment=False)
+     
+-    val_dataset = MedicalDataset('val', rootdir=args.data_root, modality=args.modality, transform=transform, image_size=args.image_size, augment=False)
+-    val_loader = DataLoader(val_dataset, batch_size=args.global_batch_size, shuffle=False, num_workers=4, drop_last=False)
++    train_sampler = torch.utils.data.distributed.DistributedSampler(
++        dataset, num_replicas=world_size, rank=rank, shuffle=True
++    )
++    loader = DataLoader(dataset, batch_size=local_batch_size, sampler=train_sampler, num_workers=args.num_workers, drop_last=False, pin_memory=True)
++    
++    val_sampler = torch.utils.data.distributed.DistributedSampler(
++        val_dataset, num_replicas=world_size, rank=rank, shuffle=False
++    )
++    val_loader = DataLoader(val_dataset, batch_size=local_batch_size, sampler=val_sampler, num_workers=args.num_workers, drop_last=False, pin_memory=True)
+     
+     accumulation_steps = 1
+         
+     logger.info(f"Dataset contains {len(dataset):,} training images and  {len(val_dataset):,} validation images")
++    logger.info(f"Using {world_size} GPUs, local batch size: {local_batch_size}, global batch size: {args.global_batch_size}")
+ 
+     adjusted_epochs = args.epochs
+ 
+@@ -228,18 +326,18 @@ def main(args):
+     model.train()  # important! This enables embedding dropout for classifier-free guidance
+ 
+     # Variables for monitoring/logging purposes:
+-    train_steps = 0
++    train_steps = 0 if not args.resume else checkpoint.get('train_steps', 0)
+     log_steps = 0
+     running_loss = 0
+     running_mse = 0
+     running_mp = 0
+-    best_running_mse = 10000
+-    best_running_mp = 10000
++    best_running_mse = checkpoint.get('best_mse', 10000) if args.resume else 10000
++    best_running_mp = checkpoint.get('best_mp', 10000) if args.resume else 10000
+     
+     start_time = time()
+-    logger.info(f"Training for {adjusted_epochs} epochs...")
+-    for epoch in range(adjusted_epochs):
+-        # sampler.set_epoch(epoch)
++    logger.info(f"Training for {adjusted_epochs} epochs (starting from epoch {start_epoch})...")
++    for epoch in range(start_epoch, adjusted_epochs):
++        train_sampler.set_epoch(epoch)  # Important for proper shuffling in distributed training
+         logger.info(f"Beginning epoch {epoch}...")
+         set_random_seed()
+         for ii, (x, brainmask, _) in enumerate(loader):
+@@ -295,6 +393,19 @@ def main(args):
+                 avg_mse = avg_mse.item() / dist.get_world_size()
+                 avg_mp = avg_mp.item() / dist.get_world_size()
+                 logger.info(f"Training (step={train_steps:07d}) MSE Loss: {avg_mse:.4f}, Mask_pred Loss: {avg_mp:.4f}, Train Steps/Sec: {steps_per_sec:.2f}")
++                
++                # Log to Weights & Biases
++                if rank == 0 and wandb.run is not None:
++                    wandb.log({
++                        "train/mse_loss": avg_mse,
++                        "train/mask_pred_loss": avg_mp,
++                        "train/total_loss": avg_loss,
++                        "train/steps_per_sec": steps_per_sec,
++                        "train/step": train_steps,
++                        "train/epoch": epoch,
++                        "train/lr": scheduler.get_last_lr()[0]
++                    })
++                
+                 # Reset monitoring variables:
+                 running_loss = 0
+                 running_mse = 0
+@@ -362,6 +473,15 @@ def main(args):
+             logger.info('*'*50)
+             logger.info(f"(VAlidation - MSE Loss: {avg_mse_val:.4f}, Mask_pred Loss: {avg_mp_val:.4f}, Train Steps/Sec: {steps_per_sec:.2f}")
+             logger.info('*'*50)
++            
++            # Log validation metrics to Weights & Biases
++            if rank == 0 and wandb.run is not None:
++                wandb.log({
++                    "val/mse_loss": avg_mse_val,
++                    "val/mask_pred_loss": avg_mp_val,
++                    "val/epoch": epoch
++                })
++            
+             # Reset monitoring variables:
+ 
+             log_steps_val = 0
+@@ -372,39 +492,48 @@ def main(args):
+                 best_running_mse = running_mse_val
+                 if rank == 0: 
+                     # Save checkpoint:
+-                    checkpoint = {
++                    ckpt = {
+                         "model": model.module.state_dict(),
+-                        # "opt": opt.state_dict(),
++                        "epoch": epoch,
++                        "train_steps": train_steps,
++                        "best_mse": best_running_mse,
++                        "best_mp": best_running_mp,
+                         "args": args
+                     }
+                     checkpoint_path = f"{checkpoint_dir}/best_mse.pt"
+-                    torch.save(checkpoint, checkpoint_path)
++                    torch.save(ckpt, checkpoint_path)
+                     logger.info(f"Saved checkpoint to {checkpoint_path}")
+                     
+             if running_mp_val < best_running_mp:
+                 best_running_mp = running_mp_val
+                 if rank == 0: 
+                     # Save checkpoint:
+-                    checkpoint = {
++                    ckpt = {
+                         "model": model.module.state_dict(),
+-                        # "opt": opt.state_dict(),
++                        "epoch": epoch,
++                        "train_steps": train_steps,
++                        "best_mse": best_running_mse,
++                        "best_mp": best_running_mp,
+                         "args": args
+                     }
+                     checkpoint_path = f"{checkpoint_dir}/best_mask_prediction.pt"
+-                    torch.save(checkpoint, checkpoint_path)
++                    torch.save(ckpt, checkpoint_path)
+                     logger.info(f"Saved checkpoint to {checkpoint_path}")
+             
+             
+ 
+             if rank == 0: 
+                 # Save checkpoint:
+-                checkpoint = {
++                ckpt = {
+                     "model": model.module.state_dict(),
+-                    # "opt": opt.state_dict(),
++                    "epoch": epoch,
++                    "train_steps": train_steps,
++                    "best_mse": best_running_mse,
++                    "best_mp": best_running_mp,
+                     "args": args
+                 }
+                 checkpoint_path = f"{checkpoint_dir}/last.pt"
+-                torch.save(checkpoint, checkpoint_path)
++                torch.save(ckpt, checkpoint_path)
+                 logger.info(f"Saved checkpoint to {checkpoint_path}")
+ 
+             model.train()      
+@@ -416,6 +545,11 @@ def main(args):
+     model.eval()  # important! This disables randomized embedding dropout
+ 
+     logger.info("Done!")
++    
++    # Finish W&B run
++    if rank == 0 and wandb.run is not None:
++        wandb.finish()
++    
+     cleanup()
+     
+ 
+@@ -423,7 +557,7 @@ if __name__ == "__main__":
+     parser = argparse.ArgumentParser()
+     parser.add_argument("--model", type=str, choices=['UNet_XS', 'UNet_S', 'UNet_M', 'UNet_L', 'UNet_XL'], default="UNet_L")
+     parser.add_argument("--image-size", type=int, default=256)
+-    parser.add_argument("--modality", type=str, choices=['T1', 'T2', 'FLAIR', 'T1CE'], default="T1")
++    parser.add_argument("--modality", type=str, choices=['T1', 'T2', 'FLAIR', 'T1CE', 'T1T2'], default="T1")
+     parser.add_argument("--epochs", type=int, default=200)
+     parser.add_argument("--warmup-epochs", type=int, default=10)
+     parser.add_argument("--global-batch-size", type=int, default=96)
+@@ -436,8 +570,23 @@ if __name__ == "__main__":
+     parser.add_argument("--local-rank", type=int, default=0)
+     parser.add_argument("--mask-ratio", type=float, default=0.75)
+     parser.add_argument("--augmentation", type=lambda v: True if v.lower() in ('yes','true','t','y','1') else False, default=False)
++    parser.add_argument("--wandb-entity", type=str, default=None, help="Weights & Biases entity/username")
++    parser.add_argument("--resume", type=str, default=None, help="Path to checkpoint to resume from")
++    parser.add_argument("--experiment-name", type=str, default=None, help="Custom experiment name (for resumption)")
++    parser.add_argument("--dataset", type=str, default=None, 
++                        choices=['MOOD_3T', 'MOOD_IXI_3T', 'MOOD_IXI_3T_15T', 'IXI_3T', 'IXI_15T',
++                                 'IXI_combined', 'MOOD_IXI_3T_T1T2', 'MOOD_IXI_all',
++                                 'MOOD_IXI_3T_15T_seg', 'IXI_combined_seg', 'MOOD_IXI_all_seg',
++                                 'FAST_MOOD_IXI_3T_15T', 'FAST_IXI_combined', 'FAST_MOOD_IXI_all'],
++                        help="Dataset name for NIfTI/FAST loading (overrides --data-root)")
+     
+     args = parser.parse_args()
++    
++    # Set modality and results_dir based on dataset if using NIfTI loader
++    if args.dataset:
++        config = NiftiDatasetConfig.get_config(args.dataset)
++        args.modality = config['modality']
++    
+     args.results_dir = f"MAD-AD_{args.modality}_{args.model}"
+     main(args)
+ 

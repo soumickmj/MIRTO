@@ -1,0 +1,62 @@
+# The documentation site, built by Read the Docs (.readthedocs.yaml). Locally:
+#   pip install -r docs/requirements.txt && mkdocs serve
+# cli-reference.md holds the output of --help: update it when an option changes.
+site_name: MIRTO
+site_description: Unsupervised anomaly segmentation in brain MRI, and its evaluation. Research use only.
+repo_url: https://github.com/soumickmj/MIRTO
+docs_dir: docs
+theme:
+  name: material
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      toggle: {icon: material/weather-night, name: Dark mode}
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      toggle: {icon: material/weather-sunny, name: Light mode}
+plugins:
+  - search
+markdown_extensions:
+  - tables
+  - admonition
+  - pymdownx.highlight
+  - pymdownx.superfences
+  - toc:
+      permalink: true
+validation:
+  links: {anchors: warn, unrecognized_links: warn}
+exclude_docs: |
+  requirements.txt
+nav:
+  - Home: index.md
+  - Get started:
+      - Requirements: requirements.md
+      - Container: containers.md
+      - Quick start: quickstart.md
+      - Install in Python: install.md
+  - User guide:
+      - Methods: methods.md
+      - Input data and preprocessing: input-data.md
+      - Results: results.md
+      - Test: testing.md
+      - Train and fine-tune: training.md
+      - Troubleshooting: troubleshooting.md
+      - Commands: cli-reference.md
+  - Evaluation:
+      - Overview: evaluation.md
+      - Hypotheses: hypotheses.md
+      - Reporting checklist: reporting-checklist.md
+  - About:
+      - Technical limitations: limitations.md
+      - Files and privacy: files-and-privacy.md
+      - Licensing: licensing.md
