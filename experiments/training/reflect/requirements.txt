@@ -1,4 +1,4 @@
-torch==2.7.1
+torch==2.13.0
 torchvision==0.22.1
 albumentations==1.4.21
 einops
@@ -14,4 +14,4 @@ safetensors
 scipy
 taming-transformers-rom1504==0.0.6
 timm
-transformers==4.46.1
+transformers==5.25.0
