@@ -111,7 +111,7 @@ the map and `--budget` refer to your scans instead of ours. No annotations are n
     With the container:
 
     ```bash
-    apptainer exec mirto.sif cp -r /opt/mirto/weights/scrd4ad my_scrd4ad
+    apptainer exec --bind $PWD:/work --pwd /work mirto.sif cp -r /opt/mirto/weights/scrd4ad my_scrd4ad
     chmod -R u+w my_scrd4ad
     ```
 
@@ -121,6 +121,8 @@ the map and `--budget` refer to your scans instead of ours. No annotations are n
     mirto weights fetch --method scrd4ad --folder my_weights
     mv my_weights/scrd4ad my_scrd4ad
     ```
+
+    Keep the weights of the [installation](install.md) as well: REFLECT, MAD-AD and AnomalyDINO take their fixed networks from there.
 
     A network from `mirto train` or `mirto finetune` is in such a folder already.
 
