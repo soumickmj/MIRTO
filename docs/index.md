@@ -22,6 +22,8 @@ Research use only.
 | Run, train or fine-tune the methods without installing Python packages | [Container](containers.md), then [quick start](quickstart.md) |
 | Install MIRTO in Python | [Install](install.md) |
 | Get a segmentation, or true/false per slice or per volume | [Results](results.md) |
+| Choose a threshold, or calibrate a method on your dataset | [Thresholds and calibration](thresholds.md) |
+| Know what to look out for | [Recommendations and limitations](limitations.md) |
 | Know how each method works and what it was trained on | [Methods](methods.md) |
 | Compare the results with labels | [Test](testing.md) |
 | Train or fine-tune a method, with all weights or LoRA | [Train and fine-tune](training.md) |

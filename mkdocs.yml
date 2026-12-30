@@ -48,8 +48,10 @@ nav:
       - Methods: methods.md
       - Input data and preprocessing: input-data.md
       - Results: results.md
+      - Thresholds and calibration: thresholds.md
       - Test: testing.md
       - Train and fine-tune: training.md
+      - Recommendations and limitations: limitations.md
       - Troubleshooting: troubleshooting.md
       - Commands: cli-reference.md
   - Evaluation:

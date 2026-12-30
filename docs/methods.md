@@ -32,7 +32,7 @@ healthy tissue, and cut at a threshold. This gives the [segmentation](results.md
 [per slice](results.md#true-or-false-per-slice) and [per volume](results.md#true-or-false-per-volume).
 
 **Repeatable** below means that the same scan gives the same map on the same kind of device. Methods with random numbers use a fixed
-seed.
+seed; [CPU and GPU](limitations.md#cpu-and-gpu) can still give different maps.
 
 ## REFLECT (`reflect`)
 
@@ -54,6 +54,7 @@ A diffusion model, guided by a contrastively trained encoder, rebuilds a healthy
 - **Trained on:** IXI, T2, 1.5 T (Guys) and 3 T (Hammersmith)
 - **Looks at:** the central 100 slices, and the central 192 x 192 mm of each slice
 - **Repeatable:** yes, the noise is seeded
+- **Note:** the map is scaled within each scan, so every scan has some high values
 - **Licence:** code: none stated by its authors; weights: CC BY-SA 4.0
 - **Cite:** Patricio et al., *Unsupervised contrastive analysis for anomaly detection in brain MRIs via conditional diffusion models*, arXiv:2406.00772
 - **Code:** [CristianoPatricio/unsupervised-contrastive-cond-diff](https://github.com/CristianoPatricio/unsupervised-contrastive-cond-diff)
@@ -66,6 +67,7 @@ A diffusion model, conditioned on a code of the slice itself, rebuilds a healthy
 - **Trained on:** IXI, T2, 1.5 T (Guys) and 3 T (Hammersmith)
 - **Looks at:** the central 100 slices, and the central 192 x 192 mm of each slice
 - **Repeatable:** yes, the noise is seeded
+- **Note:** the map is scaled within each scan, so every scan has some high values
 - **Licence:** code: none stated by its authors; weights: CC BY-SA 4.0
 - **Cite:** Behrendt et al., *Guided reconstruction with conditioned diffusion models for unsupervised anomaly detection in brain MRIs*, Computers in Biology and Medicine 2025, doi:10.1016/j.compbiomed.2025.109660
 - **Code:** [FinnBehrendt/Conditioned-Diffusion-Models-UAD](https://github.com/FinnBehrendt/Conditioned-Diffusion-Models-UAD)
@@ -103,6 +105,7 @@ A masked diffusion model restores the latent code of each slice. The map is the 
 - **Looks at:** the slices from 15 % to 85 % of the height of the brain. Within a slice, it restores patches
   that are almost all brain
 - **Repeatable:** yes, the noise is seeded
+- **Note:** changes at the rim of the brain can be missed, because only patches that are almost all brain are restored
 - **Licence:** code: none stated by its authors; weights: CC BY-SA 4.0
 - **Cite:** Beizaee et al., *MAD-AD: Masked Diffusion for Unsupervised Brain Anomaly Detection*, IPMI 2025, arXiv:2502.16943
 - **Code:** [farzad-bz/MAD-AD](https://github.com/farzad-bz/MAD-AD)
@@ -139,6 +142,7 @@ An autoencoder rebuilds the tissue map (FSL FAST) of each slice as if it were he
 - **Trained on:** tissue maps of MOOD T1, and IXI T1 and T2, 1.5 T (Guys) and 3 T (Hammersmith)
 - **Looks at:** all slices
 - **Repeatable:** yes, the noise is seeded
+- **Note:** the rebuilt tissue maps can be over-smooth, small lesions can be missed, and the result depends on the tissue map of FSL FAST
 - **Needs:** FSL (non-commercial)
 - **Licence:** code: see [NOTICE](https://github.com/soumickmj/MIRTO/blob/HEAD/NOTICE); weights: research use only (trained on MOOD and IXI)
 - **Cite:** Chatterjee et al., *StRegA: Unsupervised anomaly detection in brain MRIs using a compact context-encoding variational autoencoder*, Computers in Biology and Medicine 2022, arXiv:2201.13271

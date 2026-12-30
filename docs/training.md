@@ -102,6 +102,8 @@ not used for training (20 or more are recommended):
 mirto calibrate --method madad --weights my_madad --data more_healthy
 ```
 
+The released networks can be calibrated in the same way, see [calibrate on your dataset](thresholds.md#calibrate-on-your-dataset).
+
 ### With the menu
 
 Start the image without a command and choose *Fine-tune a method*, *Train a method from the start* or *Run a network that was trained here*.

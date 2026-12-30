@@ -258,6 +258,7 @@ print(gate["passed"], gate["dice_fov"], gate["cen_mm_fov"])
 - [Reporting checklist](docs/reporting-checklist.md)
 - [Analysis scripts of the paper](experiments/paper/) and [how the nine methods were trained](experiments/training/)
 - [Requirements](docs/requirements.md), [test](docs/testing.md), [train and fine-tune](docs/training.md)
+- [Thresholds and calibration](docs/thresholds.md), [recommendations and limitations](docs/limitations.md)
 
 ## What is in this repository
 

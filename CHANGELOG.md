@@ -3,6 +3,14 @@
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The project uses semantic versioning once it reaches 1.0.0; until then, any minor version can change an interface.
 
+## [Unreleased]
+
+### Documentation
+
+- [Thresholds and calibration](docs/thresholds.md): our thresholds, other thresholds, a threshold from annotated scans, and the calibration of a
+  method on your dataset.
+- [Recommendations and limitations](docs/limitations.md), and notes on single methods.
+
 ## [0.3.0] - 2026-12-30
 
 ### Added

@@ -4,11 +4,11 @@
 
 | Needed | Detail |
 | --- | --- |
-| Contrast | T2-weighted MRI. Not T1, FLAIR or CT |
+| Contrast | T2-weighted MRI, as in the research. To try another contrast, see [other contrasts](limitations.md#other-contrasts) |
 | Coverage | The whole head: at least 80 mm and 10 voxels in each direction |
 | Format | NIfTI (`.nii`, `.nii.gz`), or a folder with exactly one DICOM series |
 | Dimensions | One 3-D volume |
-| Slices | 3 mm or thinner |
+| Slices | We recommend 3 mm or thinner, based on our experiments so far |
 
 A folder given with `--input` may hold one NIfTI file or one DICOM series. For DICOM, give the folder, not a single file. With
 `--input-folder`, each NIfTI file and each subfolder counts as one scan.
@@ -38,6 +38,9 @@ The scan is not analysed. `NOT_ANALYSED.txt` says why, and `preprocessing/` hold
 | Change of volume by the registration | factor 0.4 to 2.0 |
 
 `--force` runs the methods anyway and writes the failed check into every result.
+
+The checks can miss a scan that is mirrored left to right, another contrast, and small errors of the brain extraction or the registration.
+Please look at the pictures in the report.
 
 ## Notes that do not stop a scan
 

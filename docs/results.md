@@ -57,16 +57,8 @@ The threshold comes from a **false-positive budget**: on the 24 validation scans
 | `--budget 5`, `10`, `20`, `40` | for that budget; a smaller budget gives a higher threshold and a smaller mask |
 | `--threshold Z` | your own value, in standard deviations |
 
-For another threshold after the run, cut the map yourself:
-
-```python
-import nibabel as nib
-import numpy as np
-
-image = nib.load("results/case_001/reflect/map_native.nii.gz")
-mask = np.asarray(image.dataobj) > 3.0
-nib.save(nib.Nifti1Image(mask.astype(np.uint8), image.affine), "mask_3.nii.gz")
-```
+Thresholds may shift with the scanner. [Thresholds and calibration](thresholds.md) shows how to try other values without a new run, how to
+choose a threshold from annotated scans, and how to calibrate a method on your dataset.
 
 The map is computed in SRI24 space and interpolated to your scan. Small scattered spots shrink or vanish on the way, so
 `mask_native.nii.gz` and a mask cut from `map_sri24.nii.gz` can differ in volume. Compact regions change little.
