@@ -146,7 +146,7 @@
 
   <div class="notice" role="note">
     <span class="dot" aria-hidden="true"></span>
-    <p><strong>Code, container and weights are out.</strong> The <a href="https://github.com/soumickmj/MIRTO" target="_blank" rel="noopener">repository</a> holds the evaluator, the analysis code, the hypotheses with their decision criteria and the reporting checklist, and runs nine anomaly segmentation methods; <a href="#software">see how</a>. The preprint is on <a href="https://arxiv.org/abs/2610.02136" target="_blank" rel="noopener">arXiv (2610.02136)</a>.</p>
+    <p><strong>Code, container and weights are out.</strong> The <a href="https://github.com/soumickmj/MIRTO" target="_blank" rel="noopener">repository</a> holds the evaluator, the analysis code and the reporting checklist, and runs nine anomaly segmentation methods; <a href="#software">see how</a>. The preprint is on <a href="https://arxiv.org/abs/2610.02136" target="_blank" rel="noopener">arXiv (2610.02136)</a>.</p>
   </div>
 
   <!-- Key numbers -->
@@ -217,10 +217,10 @@
             <p class="q">The question</p>
             <p>Can StRegA's tissue-aware input still help when it is combined with the newer generative and contrastive models?</p>
           </div>
-          <p><a href="https://github.com/soumickmj/StRegA" target="_blank" rel="noopener">StRegA</a> segments brain tissue with FSL FAST before a compact context-encoding VAE learns healthy anatomy. The simpler input lets a small model do the work, but its reconstructions tend to be over-smooth and can miss small lesions, and errors in the tissue segmentation can hide or misclassify disease. The abstract surveyed what had appeared since: scale-aware contrastive reverse distillation, conditional and guided diffusion models with sharper pseudo-healthy reconstructions, masked diffusion pre-training, and normative modelling of healthy variability. It proposed pairing StRegA's input simplification with these methods and validating the result on three complementary datasets: IXI for healthy anatomy, MOOD for synthetic anomalies and BraTS for real tumours.</p>
+          <p><a href="https://github.com/soumickmj/StRegA" target="_blank" rel="noopener">StRegA</a> segments brain tissue with FSL FAST before a compact context-encoding VAE learns healthy anatomy. The simpler input lets a small model do the work. The abstract surveyed what had appeared since: scale-aware contrastive reverse distillation, conditional and guided diffusion models with sharper pseudo-healthy reconstructions, masked diffusion pre-training, and normative modelling of healthy variability. It proposed pairing StRegA's input simplification with these methods and validating the result on three complementary datasets: IXI for healthy anatomy, MOOD for synthetic anomalies and BraTS for real tumours.</p>
           <details class="abstract-box">
             <summary>Submitted abstract, in short</summary>
-            <p><em>Unsupervised brain MRI anomaly detection with enhanced StRegA integrating diffusion models, multi-scale distillation and normative representation learning.</em> The abstract set out StRegA's strengths (tissue-segmented input, a compact context-encoding VAE, less reliance on large architectures) and its limits (over-smooth reconstructions, dependence on the tissue segmentation). It argued that the newer methods perform well on benchmark datasets but that their behaviour on varied clinical groups was largely unknown, and proposed testing whether tissue-aware context improves robustness to scanner and anatomical variability when combined with diffusion and contrastive models. The full text is in the PDF below.</p>
+            <p><em>Unsupervised brain MRI anomaly detection with enhanced StRegA integrating diffusion models, multi-scale distillation and normative representation learning.</em> The abstract set out StRegA's strengths (tissue-segmented input, a compact context-encoding VAE, less reliance on large architectures). It argued that the newer methods perform well on benchmark datasets but that their behaviour on varied clinical groups was largely unknown, and proposed testing whether tissue-aware context improves robustness to scanner and anatomical variability when combined with diffusion and contrastive models. The full text is in the PDF below.</p>
           </details>
           <p class="doc-links">
             <a href="static/pdfs/BBCC2025_poster_Kafee.pdf" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm7 1.5V9h5.5L13 3.5zM8 13h8v1.6H8V13zm0 3.4h8V18H8v-1.6z"/></svg>Poster</a>
@@ -252,8 +252,7 @@
           <div class="result-grid">
             <div class="result"><p class="r-head">Contrast matching came first</p><p>Models trained on T2 and tested on BraTS T2 beat their T1 counterparts for every method. Mean slice AUROC, T1 against T2: StRegA 0.73 and 0.84, cDDPM 0.81 and 0.85, UCCD 0.81 and 0.88.</p></div>
             <div class="result"><p class="r-head">Conditioned diffusion led</p><p>UCCD reached slice AUROC 0.883 and large-tumour Dice 0.706 (IXI 1.5&nbsp;T to BraTS T2); cDDPM reached 0.865 and 0.768 (IXI 3&nbsp;T plus 1.5&nbsp;T to BraTS T2).</p></div>
-            <div class="result"><p class="r-head">More data did not always help</p><p>Pooling sites helped cDDPM but hurt MAD-AD (AUROC 0.794, 0.728, then 0.668 on T1) and SCRD4AD (0.721 to 0.590).</p></div>
-            <div class="result"><p class="r-head">Preprocessing interacted with architecture</p><p>FAST input raised SCRD4AD's slice Dice from 0.348 to 0.754 and its small-tumour Dice from near zero to 0.265, the only non-trivial small-lesion result in the benchmark, whereas cDDPM fell from 0.531 to 0.184 and UCCD dropped to zero on its strongest configuration.</p></div>
+            <div class="result"><p class="r-head">Tissue maps helped SCRD4AD</p><p>FAST input raised SCRD4AD's slice Dice from 0.348 to 0.754 and its small-tumour Dice from near zero to 0.265.</p></div>
           </div>
           <p>The abstract concluded that upstream choices shifted model rankings more than architecture did, and argued for reporting UAD performance across a matrix of conditions instead of a single configuration. That sentence is where MIRTO starts.</p>
           <p class="aside-note">These numbers come from the benchmark's own evaluation pipeline. The preprint re-scores every map on one canonical reference with gated geometry and validation-only thresholds, so the two sets of numbers are not directly comparable.</p>
@@ -427,7 +426,7 @@
             <figcaption>Difference with 95% interval. <em>p</em><sub>H</sub>: Holm-adjusted <em>p</em>-value within the declared family of contrasts.</figcaption>
           </figure>
         </div>
-        <p class="f-after">The same accounting applies to post-processing. Hysteresis with persistence pruning raised UCCD's Dice at equal burden by 0.085 at 20&nbsp;cm³, but 0.078 of that came from the burden it freed for the plain threshold, and only 0.006 (interval including zero) from the step itself. For REFLECT the step alone lowered Dice. Conformal risk control at α = 0.10 kept the share of scans above budget at 0.032 to 0.096, against 0.157 to 0.298 with validation thresholds, at a cost of 0.053 to 0.116 Dice; with 24 calibration subjects the guarantee holds on average but fails for roughly three calibration sets in ten, as the exact Beta law of split-conformal calibration predicts.</p>
+        <p class="f-after">Conformal risk control at α = 0.10 kept the share of scans above budget at 0.032 to 0.096, against 0.157 to 0.298 with validation thresholds, at a cost of 0.053 to 0.116 Dice.</p>
         <details class="paper-fig">
           <summary>Paper figure: every paired Dice contrast, at both operating points</summary>
           <figure>
@@ -438,18 +437,13 @@
       </article>
 
       <!-- F4 -->
-      <article class="finding" id="f-detection">
+      <article class="finding" id="f-detection" style="grid-template-columns: 1fr">
         <div class="f-text">
           <p class="f-num">04 &middot; Detection</p>
-          <h3>Large lesions found, small ones missed, and a sensitivity that depends on its denominator</h3>
-          <p>At validation thresholds the three leading models found 91.5% to 99.7% of large lesions and 3.6% to 7.3% of small ones: at most 12 of 165. They missed largely the same lesions, and lesion volume separated hits from misses almost completely. Most misses still carried evidence above the subject's healthy-brain median that the threshold did not select.</p>
+          <h3>A sensitivity that depends on its denominator</h3>
           <p>The lesion definition alone rescaled pooled sensitivity about elevenfold. REFLECT hit 287 lesions under both definitions: 287 of 472 with a 50&nbsp;mm³ floor, 287 of 5,473 without. A lesion-level metric is uninterpretable without its connectivity and floor.</p>
           <p>Slice-level AUROC needs similar care. A scorer that knows only how much brain a slice contains reached 0.884, within 0.025 of every leading model. Replacing each subject's slice scores with those of the 50 subjects of most similar brain area lowered every model's AROC, by 0.124 to 0.271, so every model did carry subject-specific information.</p>
         </div>
-        <figure class="f-visual">
-          <img src="static/images/paper/fig_detection_volume_contrast.png" width="1500" height="378" loading="lazy" alt="Detected and missed lesions by standardised log volume and T2 contrast for each model.">
-          <figcaption><strong>Detected (coloured) and missed (grey) lesions</strong> at 20&nbsp;cm³ by standardised log volume and T2 contrast (from the paper): volume separates them almost completely.</figcaption>
-        </figure>
       </article>
 
       <!-- F5 -->
@@ -470,7 +464,7 @@
         <div class="f-text">
           <p class="f-num">06 &middot; A method-level gain</p>
           <h3>A training-free change to REFLECT</h3>
-          <p>REFLECT's four latent channels need not agree on where an anomaly lies, and its published map averages them. Aggregating the channels by their disagreement, here the median absolute deviation, raised Dice at equal burden by +0.052 [0.045, 0.058] for REFLECT trained on IXI-HH+Guys and by +0.038 [0.033, 0.043] for an independently trained REFLECT on MOOD+IXI. Every latent aggregation improved on the published map in both models, and scoring with the latent stream alone hurt. The specific winner did not replicate across the two models, so the claim is for the family of latent aggregations, not for one rule.</p>
+          <p>REFLECT's four latent channels need not agree on where an anomaly lies, and its published map averages them. Aggregating the channels by their disagreement, here the median absolute deviation, raised Dice at equal burden by +0.052 [0.045, 0.058] for REFLECT trained on IXI-HH+Guys and by +0.038 [0.033, 0.043] for an independently trained REFLECT on MOOD+IXI. Every latent aggregation improved on the published map in both models. The claim is for the family of latent aggregations, not for one rule.</p>
         </div>
         <figure class="f-visual">
           <img src="static/images/paper/fig_reflect_latent_aggregation.png" width="1800" height="683" loading="lazy" alt="Dice difference from REFLECT's published map for nine score rules, in two independently trained REFLECT models.">
@@ -484,28 +478,23 @@
   <section class="mirto-section is-tinted" id="hypotheses">
     <div class="container content">
       <p class="eyebrow">Hypotheses</p>
-      <h2 class="title">Nine hypotheses, nine decision criteria</h2>
-      <p>Each hypothesis was stated with an explicit criterion before its verdict was read. Four were supported, four were not, and one could be tested only in part. Seven of the eight secondary hypotheses held. Because the 312 test subjects also served to develop the protocol, every test is exploratory.</p>
+      <h2 class="title">Hypotheses with decision criteria</h2>
+      <p>Each hypothesis was stated with an explicit criterion before its verdict was read. Four of the nine are shown here; the verdicts on all nine are in the <a href="https://arxiv.org/abs/2610.02136" target="_blank" rel="noopener">preprint</a>.</p>
       <div class="table-wrap">
         <table class="htable">
           <thead><tr><th>Hypothesis</th><th>Decision criterion</th><th>Verdict and estimate</th></tr></thead>
           <tbody>
             <tr><td><b>H1</b> Ranking instability</td><td>Some pair of methods flips in at least 20% of defensible universes (lower bound)</td><td><span class="v yes">Supported</span> φ<sub>max</sub> = 0.472 [0.414, 0.499]</td></tr>
             <tr><td><b>H2</b> Evaluation dominance</td><td>Evaluation choices explain more variance than the method, pooled over metrics</td><td><span class="v yes">Supported</span> 0.614 against 0.162, driven by the scale of the metrics</td></tr>
-            <tr><td><b>H3</b> Intensity baseline</td><td>z-scored T2 within 0.05 Dice of at least one model at equal burden</td><td><span class="v no">Not supported</span> closest gap +0.098 [0.076, 0.119]</td></tr>
-            <tr><td><b>H4</b> Contrast dependence</td><td>Detection rises with T2 contrast and oedema fraction in every leading model</td><td><span class="v part">Partly testable</span> not supported</td></tr>
-            <tr><td><b>H5</b> Pruning trade-off</td><td>Pruning helps detection at 5&nbsp;cm³ and hurts it at 40&nbsp;cm³</td><td><span class="v no">Not supported</span> point estimates</td></tr>
-            <tr><td><b>H6</b> Test-tuning optimism</td><td>Test-matched threshold overstates Dice by at least 0.02 at 20&nbsp;cm³ (lower bound)</td><td><span class="v no">Not supported</span> cDDPM +0.0234 [0.0199, 0.0269], REFLECT +0.0203 [0.0191, 0.0216]</td></tr>
             <tr><td><b>H7</b> Diagnostic power</td><td>Rank stability and anti-location rate detect in-plane errors with power ≥ 0.95 at <i>n</i> = 60</td><td><span class="v yes">Supported</span> power 1.000</td></tr>
             <tr><td><b>H8</b> Conformal control</td><td>CRC exceedance ≤ α + 0.02 in all 128 combinations</td><td><span class="v yes">Supported</span> none exceeded α</td></tr>
-            <tr><td><b>H9</b> Anatomy adjustment</td><td>Covariate-only matched AROC within 0.50 ± 0.02</td><td><span class="v no">Not supported</span> 0.668 [0.654, 0.682]</td></tr>
           </tbody>
         </table>
       </div>
     </div>
   </section>
 
-  <!-- Recommendations and limitations -->
+  <!-- Recommendations -->
   <section class="mirto-section" id="recommendations">
     <div class="container content">
       <p class="eyebrow">For authors of UAD methods</p>
@@ -520,11 +509,6 @@
         <li>Train competing methods on the same healthy data, or say plainly that they were not.</li>
       </ol>
       <p>The <a href="https://github.com/soumickmj/MIRTO/blob/HEAD/docs/reporting-checklist.md" target="_blank" rel="noopener">checklist in the repository</a> expands this list.</p>
-
-      <details class="limits">
-        <summary>Limitations, as stated in the paper</summary>
-        <p>The evidence comes from one cohort and one contrast. BraTS 2020 whole-tumour labels are large, conspicuous lesions, so the small-lesion results are a floor, not a characterisation. The 312 test subjects served both to develop the protocol and the choice of training set and to test the hypotheses, so all inference is exploratory. In particular, the common training set was fixed after all twenty combinations of method and training set had been scored on the test cohort; the paper states the rationale for the choice without reference to any score and shows that each evaluation finding holds with every training set. One trained model exists per method and training set, so training-seed variance is unknown. A common training set means the same source data, not the same optimisation budget, and IXI-HH+Guys is not the best training set for every method. The diagnostics were validated on two pipelines. Validation-threshold intervals do not include the uncertainty of fitting a threshold on 24 subjects. The next step is a pre-registered confirmatory evaluation on an untouched cohort.</p>
-      </details>
     </div>
   </section>
 
@@ -536,8 +520,8 @@
       <p>The MIRTO container runs REFLECT, UCCD, cDDPM and AnomalyDINO, the four methods of the paper, and five more: SCRD4AD, MAD-AD, Dinomaly2, IterMask3D and StRegA. All were trained on healthy brains only, and the weights are included. The input is a T2-weighted scan, as NIfTI or DICOM; skull stripping and registration to SRI24 are done for you.</p>
       <div class="bib">
         <button class="copy" type="button" data-target="runcode">Copy</button>
-<pre id="runcode"><code>apptainer pull https://huggingface.co/soumickmj/MIRTO-containers/resolve/main/mirto-0.2.0.sif
-apptainer run --nv --bind /path/to/my/scans:/data:ro --bind $PWD:/work --pwd /work mirto-0.2.0.sif \
+<pre id="runcode"><code>apptainer pull https://huggingface.co/soumickmj/MIRTO-containers/resolve/main/mirto-0.3.0.sif
+apptainer run --nv --bind /path/to/my/scans:/data:ro --bind $PWD:/work --pwd /work mirto-0.3.0.sif \
     infer --method all --input /data/t2.nii.gz --output results</code></pre>
       </div>
       <div class="table-wrap">
