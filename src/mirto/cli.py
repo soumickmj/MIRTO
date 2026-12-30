@@ -14,6 +14,7 @@ from mirto.registry import every_method, methods, select
 
 NAME = "mirto"  # a package that extends MIRTO sets its own
 BANNER = f"MIRTO {__version__}    Research use only."
+READY = "the scans are skull-stripped and in SRI24 space (as in BraTS)"
 
 
 def scans_of(path: Path, many: bool) -> list[Path]:
@@ -39,6 +40,7 @@ def show_list(_=None) -> int:
         print("Outside the containers, get them with: mirto weights fetch ; mirto upstream fetch")
     one = next(iter(have), "reflect")
     print(f"\nRun one:   {NAME} infer --method {one} --input t2.nii.gz --output results")
+    print(f"Train:     {NAME} finetune --method {one} --data healthy --output my_{one}")
     print(f"More:      {NAME} info {one} | {NAME} --help")
     return 0
 
@@ -64,8 +66,47 @@ def run_infer(args) -> int:
     from mirto.inference.infer import infer
 
     paths = scans_of(args.input_folder or args.input, bool(args.input_folder))
-    return infer(paths, args.output, select(args.method), args.device, args.budget, args.threshold, args.preprocessed,
-                 args.keep_names, args.force, min_volume=args.min_volume)  # fmt: skip
+
+    def on(cards):
+        return infer(paths, args.output, cards, args.device, args.budget, args.threshold, args.preprocessed,
+                     args.keep_names, args.force, min_volume=args.min_volume)  # fmt: skip
+
+    if not args.weights:
+        return on(select(args.method))
+    from mirto.training import own_weights
+
+    if len(args.method) > 1:
+        raise InputError("--weights is the folder of one network: give one --method")
+    with own_weights(one_method(args.method[0]), args.weights) as card:
+        return on([card])
+
+
+def one_method(name: str) -> str:
+    return select([name])[0]["id"]
+
+
+def run_train(args) -> int:
+    from mirto.training import train
+
+    tune = args.command == "finetune"
+    return train(one_method(args.method), args.data, args.output, tune, args.weights if tune else None, args.lora if tune else 0,
+                 args.epochs, args.iterations, args.batch, args.rate, args.preprocessed, args.device)  # fmt: skip
+
+
+def run_calibrate(args) -> int:
+    from mirto.inference.infer import pick_device
+    from mirto.training import calibrate
+
+    calibrate(one_method(args.method), args.weights, scans_of(args.data, True), args.preprocessed, pick_device(args.device))
+    return 0
+
+
+def run_convert(args) -> int:
+    from mirto.training import convert
+
+    convert(one_method(args.method), args.checkpoint, args.output)
+    print(f"{args.output / 'model.safetensors'} written. Next: mirto calibrate --method {args.method} --weights {args.output} --data ...")
+    return 0
 
 
 def run_preprocess(args) -> int:
@@ -127,6 +168,11 @@ def min_volume(p: argparse.ArgumentParser) -> None:
                    "and a slice above its share of it (default: the budget)")  # fmt: skip
 
 
+def lora_option(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--lora", type=int, nargs="?", const=8, default=0, metavar="RANK",
+                   help="LoRA: keep the weights fixed and train a small addition of this rank (without a number: 8)")  # fmt: skip
+
+
 def parser() -> argparse.ArgumentParser:
     top = argparse.ArgumentParser("mirto", description=BANNER, epilog="Without a command, in a terminal: a menu.")
     top.add_argument("--version", action="version", version=__version__)
@@ -143,13 +189,38 @@ def parser() -> argparse.ArgumentParser:
     p = add("infer", run_infer, "run methods on scans: maps, masks and a report")
     common(p)
     p.add_argument("--method", nargs="+", required=True, metavar="NAME", help="one or more methods, or all")
-    p.add_argument("--preprocessed", action="store_true", help="the scans are skull-stripped and in SRI24 space (as in BraTS)")
+    p.add_argument("--weights", type=Path, metavar="FOLDER", help="a network of your own, from mirto train or finetune, in place of the released one")
+    p.add_argument("--preprocessed", action="store_true", help=READY)
     cut = p.add_mutually_exclusive_group()
     cut.add_argument("--budget", type=int, choices=BUDGETS,
                      help="threshold with this mean false-positive volume in cm3 on our validation scans (default 20)")  # fmt: skip
     cut.add_argument("--threshold", type=float, metavar="Z", help="own threshold, in standard deviations")
     min_volume(p)
     common(add("preprocess", run_preprocess, "only prepare scans: skull stripping and registration to SRI24"))
+    for name, text in (("train", "train a method on scans of healthy people"), ("finetune", "train the released weights further on scans of healthy people")):
+        p = add(name, run_train, text)
+        p.add_argument("--method", required=True, metavar="NAME")
+        p.add_argument("--data", type=Path, required=True, metavar="FOLDER", help="T2 scans of healthy people. A tenth of them is kept for the calibration")
+        p.add_argument("--output", type=Path, required=True, metavar="FOLDER", help="folder for the network. The same command again goes on with a training that was stopped")
+        p.add_argument("--preprocessed", action="store_true", help=READY)
+        if name == "finetune":
+            p.add_argument("--weights", type=Path, metavar="FOLDER", help="a network of your own to start from (default: the released weights)")
+            lora_option(p)
+        p.add_argument("--epochs", type=int, help="length of the training")
+        p.add_argument("--iterations", type=int, help="the same for SCRD4AD and Dinomaly2")
+        p.add_argument("--batch", type=int, help="slices (IterMask3D: volumes) per step. Lower it if the GPU memory is full")
+        p.add_argument("--rate", type=float, help="learning rate")
+        p.add_argument("--device", default="auto", metavar="auto|cuda|cpu", help=argparse.SUPPRESS)
+    p = add("calibrate", run_calibrate, "make the thresholds of your own network again, from other scans of healthy people")
+    p.add_argument("--method", required=True, metavar="NAME")
+    p.add_argument("--weights", type=Path, required=True, metavar="FOLDER", help="folder of the network. The thresholds are written there")
+    p.add_argument("--data", type=Path, required=True, metavar="FOLDER", help="T2 scans of healthy people that were not used for training")
+    p.add_argument("--preprocessed", action="store_true", help=READY)
+    p.add_argument("--device", default="auto", metavar="auto|cuda|cpu")
+    p = add("convert", run_convert, "turn a checkpoint of the training code of the authors into a network for MIRTO")
+    p.add_argument("--method", required=True, metavar="NAME")
+    p.add_argument("--checkpoint", type=Path, required=True, metavar="FILE", help="from a trusted source: it can hold program code")
+    p.add_argument("--output", type=Path, required=True, metavar="FOLDER")
     p = add("check", run_check, "test this installation on a built-in scan")
     p.add_argument("--method", nargs="+", default=["all"], metavar="NAME")
     p.add_argument("--device", default="auto", metavar="auto|cuda|cpu")

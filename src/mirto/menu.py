@@ -96,6 +96,44 @@ def new_folder(start: str) -> str:
     return name
 
 
+def ask_healthy() -> tuple[Path, list[str]]:
+    data = ask_path("Folder of T2 scans of healthy people")
+    return data, ["--preprocessed"] if ask_prepared() else []
+
+
+def ask_lora() -> list[str]:
+    print("  All weights can be trained, or LoRA: the weights stay fixed and a small addition is trained.")
+    return ["--lora"] if yes("Use LoRA?", False) else []
+
+
+def one_method() -> str:
+    while len(chosen := ask_methods(list(methods().values()))) > 1 or chosen == ["all"]:
+        print("  Choose one method")
+    return chosen[0]
+
+
+def train_method(tune: bool) -> list[str]:
+    method = one_method()
+    data, prepared = ask_healthy()
+    start = []
+    if tune:
+        if not yes("Start from the weights that come with MIRTO?", True):
+            start = ["--weights", str(ask_path("Folder of your own network"))]
+        start += ask_lora() if method != "anomalydino" else []
+    output = ask("Folder for the network", f"my_{method}")
+    return ["finetune" if tune else "train", "--method", method, "--data", str(data), *start, "--output", output, *prepared]
+
+
+def run_own() -> list[str]:
+    method = one_method()
+    weights = ask_path("Folder of your network")
+    path = ask_path("T2 scan, or folder of T2 scans")
+    many = path.is_dir() and yes("Does this folder hold several scans?", True)
+    prepared = ["--preprocessed"] if ask_prepared() else []
+    return ["infer", "--method", method, "--weights", str(weights), "--input-folder" if many else "--input", str(path),
+            "--output", ask("Folder for the results", new_folder("results")), *prepared]  # fmt: skip
+
+
 def run_methods(folder: bool) -> list[str] | None:
     cards = list(methods().values())
     if not cards:
@@ -157,6 +195,9 @@ def menu() -> int:
     return loop(BANNER, "mirto", [
         ("Run methods on one scan", lambda: run_methods(False)),
         ("Run methods on a folder of scans", lambda: run_methods(True)),
+        ("Fine-tune a method on scans of healthy people", lambda: train_method(True)),
+        ("Train a method from the start", lambda: train_method(False)),
+        ("Run a network that was trained here", run_own),
         ("Show the methods", lambda: ["list"]),
         ("Check that everything works here", lambda: ["check"]),
         ("Licences and how to cite", lambda: ["licences"]),
@@ -164,7 +205,7 @@ def menu() -> int:
 
 
 def strega_menu() -> int:
-    from mirto.strega_cli import BANNER, NO_WEIGHTS, holds_prepared, main
+    from mirto.strega_cli import BANNER, holds_prepared, main
 
     def scans() -> list[str]:
         path = ask_path("\nFolder of scans, or one scan (NIfTI file)")
@@ -172,18 +213,23 @@ def strega_menu() -> int:
         prepared = ask_prepared()
         return ["--input-folder" if many else "--input", str(path)] + (["--preprocessed"] if prepared else [])
 
+    def own() -> list[str]:
+        if yes("\nUse the network that comes with the container?", True):
+            return []
+        return ["--weights", str(ask_path("Folder of your network (with model.safetensors)"))]
+
     def infer() -> list[str]:
-        weights = ask_path("\nFolder of the trained network (with model.safetensors)")
-        return ["infer", "--weights", str(weights), *scans(), "--output", ask("Folder for the results", new_folder("results"))]
+        return ["infer", *own(), *scans(), "--output", ask("Folder for the results", new_folder("results"))]
 
     def preprocess() -> list[str]:
         return ["preprocess", *scans(), "--output", ask("Folder for the prepared scans", new_folder("prepared"))]
 
-    def train() -> list[str]:
-        data = ask_path("\nFolder of T2 scans of healthy people, prepared here (choice 1) or not")
+    def train(tune: bool) -> list[str]:
+        start = [*own(), *ask_lora()] if tune else []
+        data = ask_path("\nFolder of T2 scans of healthy people, prepared with choice 5 or not")
         ready = holds_prepared(data) or not ask_prepared()
-        output = ask("Folder for the network", "strega_network")
-        return ["train", "--data", str(data), "--output", output] + ([] if ready else ["--preprocessed"])
+        output = ask("Folder for the network", "my_strega")
+        return ["finetune" if tune else "train", *start, "--data", str(data), "--output", output] + ([] if ready else ["--preprocessed"])
 
     def calibrate() -> list[str]:
         weights = ask_path("\nFolder of the trained network (with model.safetensors)")
@@ -191,11 +237,11 @@ def strega_menu() -> int:
         ready = holds_prepared(data) or not ask_prepared()
         return ["calibrate", "--weights", str(weights), "--data", str(data)] + ([] if ready else ["--preprocessed"])
 
-    print(f"\n{NO_WEIGHTS}")
     return loop(BANNER, "strega", [
-        ("Prepare scans", preprocess),
-        ("Train on scans of healthy people", train),
+        ("Run StRegA on scans", infer),
+        ("Fine-tune on scans of healthy people", lambda: train(True)),
+        ("Train from the start on scans of healthy people", lambda: train(False)),
         ("Calibrate a trained network on other healthy people", calibrate),
-        ("Run a trained network on scans", infer),
+        ("Only prepare scans", preprocess),
         ("Licences and how to cite", lambda: ["licences"]),
     ], main)  # fmt: skip

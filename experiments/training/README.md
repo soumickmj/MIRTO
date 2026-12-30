@@ -1,9 +1,11 @@
 # Training the nine methods
 
-One folder per method, each with a README, a patch against the pinned upstream commit (`changes.patch`, where upstream files had to change) and our own scripts. The authors' code is not copied here: `setup.sh` clones it at the commit given, applies the patch, copies in our files and installs the packages. The patches contain the changes needed for training, fine-tuning and data loading only.
+One folder per method, each with a README, a patch against the pinned upstream commit (`changes.patch`, where upstream files had to change) and our own scripts. The authors' code is not copied here: `setup.sh` clones it at the commit given, applies the patch, copies in our files and installs the packages. The patches contain the changes needed for training, fine-tuning (also with LoRA) and data loading only.
 
     uv venv --python 3.11 && . .venv/bin/activate          # pip, conda and Poetry: see the guide
     bash setup.sh madad                                    # or any other method of the table except StRegA
+
+In the container all of this is in place, and `mirto train` and `mirto finetune` run it.
 
 **Guide with all commands: [train and fine-tune](../../docs/training.md).**
 
@@ -12,7 +14,6 @@ One folder per method, each with a README, a patch against the pinned upstream c
 | `setup.sh` | Sets up one method |
 | `skull_strip.py` | Skull-strips a folder of raw scans |
 | `make_splits.py` | Makes the folder layout, masks and tables that UCCD and cDDPM read, from a folder of scans |
-| `own_weights.py` | Calibrates weights of your own and runs them |
 
 The commands shown switch Weights & Biases logging off.
 

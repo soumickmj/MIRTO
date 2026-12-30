@@ -67,6 +67,7 @@ def main():
     parser.add_argument("--nifti-dirs", type=Path, nargs="+", required=True, help="folders with skull-stripped .nii.gz scans")
     parser.add_argument("--output", type=Path, required=True, help="folder for the checkpoints and the log")
     parser.add_argument("--weights", type=Path, help="released model.safetensors to start from (fine-tuning)")
+    parser.add_argument("--lora", type=int, default=0, help="LoRA of this rank instead of training all weights")
     parser.add_argument("--iterations", type=int, default=40_000)
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--lr", type=float, default=1e-3)
@@ -94,6 +95,9 @@ def main():
         from safetensors.torch import load_file
 
         model.load_state_dict(load_file(args.weights))
+    if args.lora:
+        from lora import add_lora
+        add_lora(model, args.lora)
     model.to(device).train()
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr, betas=(0.5, 0.999))
 

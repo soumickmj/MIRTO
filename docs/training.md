@@ -1,45 +1,131 @@
 # Train and fine-tune
 
-The released weights are ready to use; training is needed only for weights of your own. All methods learn from scans of healthy people.
+The released weights are ready to use. With scans of healthy people of your own you can
 
-The training code belongs to the authors of each method. MIRTO adds the changes, scripts and settings that were used for the released
-weights, one folder per method in [experiments/training](https://github.com/soumickmj/MIRTO/tree/HEAD/experiments/training). StRegA has a command of its own.
+| | Command | What changes |
+| --- | --- | --- |
+| Fine-tune | `mirto finetune` | The released weights are trained further, all of them |
+| Fine-tune with LoRA | `mirto finetune --lora` | The released weights stay fixed; a small addition of low rank is trained and then added to them |
+| Train | `mirto train` | A new network is trained from the start |
 
-## 1. Prepare the scans
+All nine methods can be trained in the [container](#in-the-container), with nothing to install. In a
+[Python installation](#in-python), StRegA works in the same way; the other methods need the packages of their authors.
 
-Training scans are skull-stripped `.nii.gz` files. A script makes them from raw scans, in MIRTO [installed in Python](install.md) or in the
-container image:
+## In the container
 
-```bash
-cp $MIRTO/experiments/training/skull_strip.py .         # $MIRTO: your clone of the MIRTO repository
-python skull_strip.py --input healthy_raw --output healthy
+You need an NVIDIA GPU (for AnomalyDINO a CPU is enough) and a folder with T2 scans of healthy people: raw scans as NIfTI or DICOM, at least four, in the form described
+in [input data](input-data.md). The image holds the training code, its packages, the released weights and all fixed networks.
+It needs no network connection.
 
-# the same with the image
-apptainer exec --nv --bind $PWD:/work --pwd /work mirto-0.2.0.sif python skull_strip.py --input healthy_raw --output healthy
-```
-
-The brain masks of UCCD and cDDPM and the tissue maps of StRegA are made by the commands
-below. Intensity scaling and slice selection are done by the scripts of each method.
-The [splits](https://github.com/soumickmj/MIRTO/tree/HEAD/experiments/training/splits) list the IXI subjects behind the released weights.
-
-## 2. Train
-
-### StRegA
+A short name for the start line saves typing. Below, `healthy` is a folder in the current folder:
 
 ```bash
-mirto upstream fetch --method strega
-strega train --data healthy_raw --output network
+mirto() { apptainer run --nv --bind $PWD:/work --pwd /work mirto-0.3.0.sif "$@"; }
 ```
 
-`strega train` prepares raw scans, trains and calibrates; `strega infer --weights network` runs the result. The
-[StRegA manual](https://github.com/soumickmj/StRegA/blob/HEAD/docs/train.md) describes it in full.
+### Fine-tune
 
-### The other methods
+```bash
+mirto finetune --method madad --data healthy --output my_madad                     # all weights
+mirto finetune --method madad --data healthy --output my_madad_lora --lora         # LoRA of rank 8
+mirto finetune --method madad --data healthy --output my_madad_lora16 --lora 16    # LoRA of rank 16
+```
 
-Training these eight needs an NVIDIA GPU, git and a Python environment. Each method has other packages, so give each one a folder and an
-environment of its own.
+`--weights FOLDER` starts from a network of your own instead of the released one.
 
-**1. Make the environment.** Python 3.11, with [uv](https://docs.astral.sh/uv/getting-started/installation/) (recommended):
+### Train
+
+```bash
+mirto train --method madad --data healthy --output my_madad_new
+```
+
+### Run your network
+
+```bash
+mirto infer --method madad --weights my_madad --input t2.nii.gz --output results
+```
+
+The [results](results.md) have the same form as with the released weights, and can be [tested](testing.md) in the same way.
+
+### What the commands do
+
+1. A tenth of the scans is set aside for the calibration.
+2. The brain is extracted from the other scans (HD-BET). With `--preprocessed` this is skipped: the scans are then skull-stripped and in SRI24
+   space, as BraTS scans are.
+3. The training code of the authors runs, with the settings below.
+4. The result is converted to the form of the released weights. An addition trained with LoRA is added to the weights here, so the network is
+   used like any other.
+5. The scans set aside are run, which gives the calibration table and the thresholds.
+
+If the training is interrupted, start the same command again. It goes on after the last finished step. Within a step, REFLECT, MAD-AD, Dinomaly2,
+IterMask3D and StRegA go on from their last checkpoint; UCCD, cDDPM and SCRD4AD begin the step again.
+
+### Settings
+
+| Method | Length of training | of fine-tuning | `--batch` | `--rate` for training | for fine-tuning |
+| --- | --- | --- | --- | --- | --- |
+| `reflect` | 200 epochs, then 50 for the second stage | 20, then 5 | 96 | 1e-4 | 1e-5 |
+| `uccd` | 1200 epochs for the encoder, then 1200 | 120 | 32 (encoder: four times as many) | 1e-4 | 1e-5 |
+| `cddpm` | 1600 epochs | 160 | 32 | 1e-4 | 1e-5 |
+| `scrd4ad` | 40,000 iterations | 4,000 | 16 | 1e-3 | 1e-4 |
+| `madad` | 200 epochs | 20 | 48 | 1.4e-4 | 1e-5 |
+| `dinomaly2` | 40,000 iterations | 4,000 | 32 | 2e-3 | 2e-4 |
+| `itermask3d` | 200 epochs | 20 | 2 volumes | 1e-3 | 1e-4 |
+| `strega` | 100 epochs | 10 | 64 | 1e-4 | 1e-5 |
+| `anomalydino` | none | none | | | |
+
+`--epochs` changes the length, for SCRD4AD and Dinomaly2 `--iterations`. Lower `--batch` if the GPU memory is full. UCCD and cDDPM take one slice of
+each scan per step, so their batch is never larger than the number of training scans.
+
+AnomalyDINO has a memory bank in place of a trained network. `train` builds a new one from up to 50 of your scans; `finetune` adds the patches of your scans
+to the released one. LoRA does not apply.
+
+LoRA ([Hu et al.](https://arxiv.org/abs/2106.09685)) is used on the linear and convolution layers of the trained part of each network. The fixed
+networks (Medical-VAE, DINOv2) stay as they are in every case. Layers that keep running statistics of their input (batch normalisation) go on updating them, also with LoRA.
+
+### Output
+
+```text
+my_madad/
+  model.safetensors     the weights
+  madad.npz             calibration table
+  thresholds.json       thresholds
+  training/             prepared scans, code, checkpoints and log.txt; can be deleted afterwards
+```
+
+### Calibrate again
+
+The calibration turns the map into standard deviations from healthy tissue and sets the thresholds. To repeat it with more scans of healthy people that were
+not used for training (20 or more are recommended):
+
+```bash
+mirto calibrate --method madad --weights my_madad --data more_healthy
+```
+
+### With the menu
+
+Start the image without a command and choose *Fine-tune a method*, *Train a method from the start* or *Run a network that was trained here*.
+
+## In Python
+
+StRegA trains in the [Python installation](install.md) with the commands above, after
+`mirto weights fetch --method strega` and `mirto upstream fetch --method strega`.
+
+The training code of the other eight belongs to the authors of each method. MIRTO adds the changes, scripts and settings, one folder per method in
+[experiments/training](https://github.com/soumickmj/MIRTO/tree/HEAD/experiments/training). You need an NVIDIA GPU, git and a Python environment for each method.
+
+### 1. Prepare the scans
+
+Training scans are skull-stripped `.nii.gz` files. In the environment of MIRTO:
+
+```bash
+export MIRTO=/path/to/MIRTO                             # your clone of the MIRTO repository
+python $MIRTO/experiments/training/skull_strip.py --input healthy_raw --output healthy
+```
+
+### 2. Set the method up
+
+Make an environment with Python 3.11, with [uv](https://docs.astral.sh/uv/getting-started/installation/) (recommended):
 
 ```bash
 mkdir train_madad && cd train_madad
@@ -54,15 +140,16 @@ With another package manager, replace the last line:
 | conda | `conda create -n train_madad python=3.11 pip && conda activate train_madad` |
 | Poetry | `poetry init --no-interaction --python "~3.11" && eval "$(poetry env activate)"` |
 
-**2. Set the method up.** One command fetches the code of the authors at the tested version, adds our changes and scripts, and installs
+One command fetches the code of the authors at the tested version, adds our changes and scripts, and installs
 the packages into the active environment. It is the same for every package manager:
 
 ```bash
-export MIRTO=/path/to/MIRTO                             # your clone of the MIRTO repository
 bash $MIRTO/experiments/training/setup.sh madad         # or: reflect uccd cddpm anomalydino scrd4ad dinomaly2 itermask3d
 ```
 
-**3. Train.** The commands below expect the skull-stripped scans of healthy people as `.nii.gz` files in `healthy`, next to the new folder
+### 3. Train
+
+The commands below expect the skull-stripped scans of healthy people as `.nii.gz` files in `healthy`, next to the new folder
 of the method. They run on one GPU. If the GPU memory is full, lower the batch size.
 
 UCCD and cDDPM take one slice of each scan per step and drop incomplete batches. With fewer training scans than the batch size (128 for the
@@ -142,17 +229,12 @@ The settings of the released weights, with data, splits, GPUs and run times, are
 [anomalydino](https://github.com/soumickmj/MIRTO/tree/HEAD/experiments/training/anomalydino), [scrd4ad](https://github.com/soumickmj/MIRTO/tree/HEAD/experiments/training/scrd4ad), [madad](https://github.com/soumickmj/MIRTO/tree/HEAD/experiments/training/madad),
 [dinomaly2](https://github.com/soumickmj/MIRTO/tree/HEAD/experiments/training/dinomaly2), [itermask3d](https://github.com/soumickmj/MIRTO/tree/HEAD/experiments/training/itermask3d).
 
-## 3. Fine-tune
+### 4. Fine-tune
 
-Fine-tuning starts from the released weights in place of random ones, with a lower learning rate. Set the method up as above. Then get the
-released weights into the same folder, in one of two ways:
+Fetch the released weights into the same folder, in a terminal where the environment of MIRTO is active:
 
 ```bash
-# with MIRTO installed in Python: in a terminal where the environment of MIRTO is active
 mirto weights fetch --method madad --folder released
-
-# or from the container image, for all methods at once
-apptainer exec --bind $PWD:/work --pwd /work mirto-0.2.0.sif cp -r /opt/mirto/weights released
 ```
 
 Then add to the training command, usually with fewer epochs or iterations:
@@ -162,43 +244,27 @@ Then add to the training command, usually with fewer epochs or iterations:
 | REFLECT | To the first `torchrun` command: `--weights ../released/reflect/model.safetensors --lr 1e-5`. Then run the second as usual |
 | UCCD | To the second command, in place of `model.cfg.encoder_path`: `model.cfg.pretrained_encoder=False +weights=$PWD/../released/uccd/model.safetensors datamodule.cfg.lr=1e-5`. The first is not needed: the file holds the encoder |
 | cDDPM | `+weights=$PWD/../released/cddpm/model.safetensors datamodule.cfg.lr=1e-5` |
-| AnomalyDINO | Nothing. A new memory bank from your scans is all it needs |
+| AnomalyDINO | `--extend ../released/anomalydino/model.safetensors` adds the patches of your scans to the released memory bank |
 | SCRD4AD | `--weights ../released/scrd4ad/model.safetensors --lr 1e-4` |
 | MAD-AD | `--weights ../released/madad/model.safetensors`, and `--lr 1e-5` in place of the other rate. The result is written every 10 epochs; with fewer, add `--ckpt-every 1` |
 | Dinomaly2 | `--weights ../released/dinomaly2/model.safetensors --lr_scale 0.1` |
 | IterMask3D | `--weights ../released/itermask3d/model.safetensors`, and `--lr 1e-4` in place of the other rate. The result is written every 20 epochs; with fewer, add `--save_epoch 1` |
-| StRegA | See [fine-tune](https://github.com/soumickmj/StRegA/blob/HEAD/docs/fine-tune.md) in the StRegA manual |
 
-## 4. Calibrate and run
+**LoRA:** add `--lora 8` as well (UCCD and cDDPM: `+lora=8`). For REFLECT add it to both `torchrun` commands. The number is the rank. The checkpoints
+hold the sum of the released weights and the addition, under the usual names.
 
-This step runs in [MIRTO](install.md) itself, not in the environment of the training. The container image works too: nothing has to be
-installed then.
+### 5. Convert, calibrate and run
 
-**1. Copy the released folder** of the method. It also brings the fixed networks that REFLECT, MAD-AD and AnomalyDINO use.
-
-With MIRTO installed in Python:
+These steps run in the environment of MIRTO:
 
 ```bash
-cp $MIRTO/experiments/training/own_weights.py .
-mirto weights fetch --method madad --folder my_weights
-mirto upstream fetch --method madad
+mirto convert --method madad --checkpoint RESULT --output my_madad
+mirto weights fetch --method madad && mirto upstream fetch --method madad     # also brings the fixed networks
+mirto calibrate --method madad --weights my_madad --data more_healthy
+mirto infer --method madad --weights my_madad --input t2.nii.gz --output results
 ```
 
-With the image, which holds the weights and the code of the authors already; the second line opens a shell in it, for all steps that follow:
-
-```bash
-cp $MIRTO/experiments/training/own_weights.py .
-apptainer exec --nv --bind $PWD:/work --pwd /work mirto-0.2.0.sif bash
-mkdir my_weights && cp -r /opt/mirto/weights/{madad,backbones} my_weights/
-```
-
-**2. Replace the weights** in it by yours:
-
-```bash
-python -c "from pathlib import Path; from mirto.methods import madad; madad.convert(Path('RESULT'), Path('my_weights/madad'))"
-```
-
-Write the name of your method in place of `madad` (three times), and the result of the training in place of `RESULT`:
+`RESULT` is the file that the training wrote:
 
 | Method | Result of the training |
 | --- | --- |
@@ -208,17 +274,4 @@ Write the name of your method in place of `madad` (three times), and the result 
 | MAD-AD | `madad/MAD-AD_T2_UNet_L/000-UNet_L/checkpoints/best_mse.pt` |
 | Dinomaly2 | `run/mine/model_final.pth` |
 | IterMask3D | `run/mine_Epoch_199.pth`: the file with the highest number |
-| AnomalyDINO | No conversion: `cp membank.safetensors my_weights/anomalydino/model.safetensors` |
-
-**3. Calibrate and run.** The thresholds that come with MIRTO belong to the released weights. New weights need their own, from healthy scans that
-were not used for training. Then run the method on your scans.
-
-```bash
-export MIRTO_WEIGHTS=my_weights
-python own_weights.py calibrate --method madad --input-folder healthy_raw --output calibration
-python own_weights.py infer --method madad --input-folder scans --output results
-```
-
-Add `--preprocessed` for scans that are already skull-stripped and in SRI24 space.
-
-The [results](results.md) have the same form as with `mirto infer`, and can be [tested](testing.md) in the same way.
+| AnomalyDINO | `membank.safetensors` |

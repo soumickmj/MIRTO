@@ -1,7 +1,7 @@
 Bootstrap: localimage
 From: {{ BASE }}
 
-# The MIRTO image: base.def plus the nine methods with their weights. Offline.
+# The MIRTO image: base.def plus the nine methods with their weights, and what training and fine-tuning them needs. Offline.
 #   apptainer build --build-arg BASE=dist/mirto-base.sif mirto.sif containers/mirto.def      (or: containers/build.sh mirto)
 
 %files
@@ -10,19 +10,36 @@ From: {{ BASE }}
     LICENSE /opt/mirto/licences/MIRTO-LICENSE.txt
     NOTICE /opt/mirto/licences/MIRTO-NOTICE.txt
     weights/mirto/* /opt/mirto/weights/
+    containers /opt/mirto/build/containers
+    experiments/training /opt/mirto/build/experiments/training
+    src/mirto/core/lora.py /opt/mirto/build/src/mirto/core/lora.py
 
 %post
     set -e
     pip install --no-cache-dir --no-deps --force-reinstall /opt/mirto/mirto_uad-*.whl && rm /opt/mirto/*.whl
     mirto upstream fetch --folder /opt/mirto/upstream
     mirto weights verify --folder /opt/mirto/weights
+    # training: packages (none of the base image changes), code of the authors with our changes, fixed networks
+    pip install --no-cache-dir --no-deps --require-hashes -r /opt/mirto/build/containers/training.lock
+    pip check
+    MIRTO_UPSTREAM=/opt/mirto/upstream bash /opt/mirto/build/containers/fetch_training.sh /opt/mirto/training
+    rm -rf /opt/mirto/build
     chmod -R a+rX /opt/mirto
+
+%environment
+    export MIRTO_TRAINING=/opt/mirto/training
 
 %runscript
     exec mirto "$@"
 
 %apprun infer
     exec mirto infer "$@"
+
+%apprun train
+    exec mirto train "$@"
+
+%apprun finetune
+    exec mirto finetune "$@"
 
 %apprun preprocess
     exec mirto preprocess "$@"
@@ -34,6 +51,7 @@ From: {{ BASE }}
     exec mirto check "$@"
 
 %labels
+    Version 0.3.0
     License Several, see `mirto licences`. As a whole non-commercial because of FSL.
 
 %help
@@ -42,6 +60,9 @@ From: {{ BASE }}
 
     Menu:      apptainer run --nv --bind /my/scans:/data:ro --bind $PWD:/work --pwd /work mirto.sif
     Command:   ... mirto.sif infer --method reflect --input /data/t2.nii.gz --output results
+    Fine-tune: ... mirto.sif finetune --method reflect --data /data/healthy --output my_reflect        (add --lora for LoRA)
+    Train:     ... mirto.sif train --method reflect --data /data/healthy --output my_reflect
+    Own model: ... mirto.sif infer --method reflect --weights my_reflect --input /data/t2.nii.gz --output results
     Methods:   ... mirto.sif list
     Test:      ... mirto.sif check
     Licences:  ... mirto.sif licences

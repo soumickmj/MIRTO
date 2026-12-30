@@ -5,7 +5,7 @@ an NVIDIA driver if you want to use a GPU. The image uses CUDA 12.6. There is no
 
 | Image | Holds | Weights | Size | Download page |
 | --- | --- | --- | --- | --- |
-| `mirto-0.2.0.sif` | All nine methods | Inside. Needs no network | 10.4 GB | [MIRTO-containers](https://huggingface.co/soumickmj/MIRTO-containers) |
+| `mirto-0.3.0.sif` | All nine methods, to run, train and fine-tune | Inside. Needs no network | 11.6 GB | [MIRTO-containers](https://huggingface.co/soumickmj/MIRTO-containers) |
 
 The commands below say `apptainer`. `singularity` takes the same commands. On a cluster you may have to load it first, for example
 with `module load singularity`.
@@ -15,7 +15,7 @@ with `module load singularity`.
 In a terminal, go to the folder where the image should be kept, then type:
 
 ```bash
-apptainer pull https://huggingface.co/soumickmj/MIRTO-containers/resolve/main/mirto-0.2.0.sif
+apptainer pull https://huggingface.co/soumickmj/MIRTO-containers/resolve/main/mirto-0.3.0.sif
 ```
 
 You can also download the file with a web browser from the download page.
@@ -26,16 +26,16 @@ A *SHA-256* is a fingerprint of a file. If your file has the same fingerprint as
 unchanged.
 
 ```bash
-sha256sum mirto-0.2.0.sif
+sha256sum mirto-0.3.0.sif
 ```
 
-For `mirto-0.2.0.sif` the result must be:
+For `mirto-0.3.0.sif` the result must be:
 
 ```text
-2ac7e42b7ba16bcbe1771f4183b8419b13d48363226872bc674a2f007b241c38
+ed9858b0e52506e05dc52523990c4e4f5727fd53b7304d276cf2c5363600799f
 ```
 
-The download page also has the file `mirto-0.2.0.sif.sha256`. Put it beside the image and `sha256sum -c mirto-0.2.0.sif.sha256`
+The download page also has the file `mirto-0.3.0.sif.sha256`. Put it beside the image and `sha256sum -c mirto-0.3.0.sif.sha256`
 does the comparison for you: it prints `OK`.
 
 If it differs, delete the file and download it again.
@@ -43,9 +43,9 @@ If it differs, delete the file and download it again.
 ## Start it
 
 ```bash
-apptainer run mirto-0.2.0.sif              # in a terminal: the menu
-apptainer run mirto-0.2.0.sif list         # everything after the image is a mirto command
-apptainer run-help mirto-0.2.0.sif         # a short help text
+apptainer run mirto-0.3.0.sif              # in a terminal: the menu
+apptainer run mirto-0.3.0.sif list         # everything after the image is a mirto command
+apptainer run-help mirto-0.3.0.sif         # a short help text
 ```
 
 ## Folders: what the container can see
@@ -64,7 +64,7 @@ With this bind, the file `/home/maria/scans/t2.nii.gz` is `/data/t2.nii.gz` insi
 The full line:
 
 ```bash
-apptainer run --nv --bind /path/to/my/scans:/data:ro --bind $PWD:/work --pwd /work mirto-0.2.0.sif
+apptainer run --nv --bind /path/to/my/scans:/data:ro --bind $PWD:/work --pwd /work mirto-0.3.0.sif
 ```
 
 | Part | Meaning |
@@ -87,15 +87,21 @@ Time for one prepared scan on 10 CPU cores: StRegA a few seconds (after FSL FAST
 Dinomaly2 one minute, UCCD two minutes. Estimated from a few slices: IterMask3D 10 minutes, MAD-AD and REFLECT about half an hour.
 `mirto list` shows the times on a GPU (Tesla V100). FSL FAST takes some minutes per scan in every case.
 
+## Train and fine-tune
+
+`mirto train` and `mirto finetune` work in the image for all nine methods, without a network connection:
+[train and fine-tune](training.md#in-the-container). The training code is in `/opt/mirto/training`. It is copied to the output folder when a
+training starts, so you can read there what was run.
+
 ## Computers without internet
 
-`mirto-0.2.0.sif` needs no network.
+`mirto-0.3.0.sif` needs no network.
 
 1. Download the image on a computer with internet.
 2. [Check it](#check-the-download).
 3. Copy the file to the other computer, with the method your site allows.
 4. Check it again there.
-5. Run `apptainer run --nv mirto-0.2.0.sif check`.
+5. Run `apptainer run --nv mirto-0.3.0.sif check`.
 
 The file system of a USB drive may refuse very large files. FAT32 does, above 4 GB.
 
@@ -109,8 +115,11 @@ these folders in it:
 - The Python packages are pinned, with their hashes, in `containers/requirements.lock`.
 - `weights/mirto/`: `mirto weights fetch --folder weights/mirto`.
 
+The build fetches the training code of the authors and the fixed networks at pinned versions. The packages for training are pinned in
+`containers/training.lock`.
+
 ```bash
-containers/build.sh mirto       # writes dist/mirto-0.2.0.sif
+containers/build.sh mirto       # writes dist/mirto-0.3.0.sif
 ```
 
 The script first builds a base image with the shared software. Without root rights, and where user namespaces are on, write
@@ -120,4 +129,4 @@ The script first builds a base image with the shared software. Without root righ
 ## Licences in the image
 
 FSL may be used for non-commercial purposes only. Its source code is in `/opt/fsl/src` and its licence in `/opt/fsl/LICENCE.FSL`.
-`apptainer run mirto-0.2.0.sif licences` lists the licence of every method. See [licensing](licensing.md).
+`apptainer run mirto-0.3.0.sif licences` lists the licence of every method. See [licensing](licensing.md).

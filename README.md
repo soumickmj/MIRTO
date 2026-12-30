@@ -5,7 +5,10 @@ much a comparison of such methods depends on the way it is measured.
 
 **MITRA Project: Multiverse Investigation of Training, Registration and Assessment choices**
 
-The methods were trained on healthy brains only. For each scan they give:
+The weights of the paper are included, and every method can be trained or fine-tuned on scans of your own. Fine-tuning changes all
+weights or, with LoRA, trains a small addition to them (all methods but AnomalyDINO, which has a memory bank in place of a trained network).
+
+The methods learn from healthy brains only. For each scan they give:
 
 - an **anomaly map**, one number per voxel;
 - a **segmentation** of the anomalous voxels;
@@ -19,7 +22,7 @@ Documentation: [mirto.readthedocs.io](https://mirto.readthedocs.io)
 
 ## Contents
 
-[The image](#the-container-image) · [Use it](#use-the-container) · [Results](#what-comes-out) · [Common tasks](#common-tasks) ·
+[The image](#the-container-image) · [Use it](#use-the-container) · [Train and fine-tune](#4-train-or-fine-tune-on-your-own-scans) · [Results](#what-comes-out) · [Common tasks](#common-tasks) ·
 [The nine methods](#the-nine-methods) · [Python installation](#install-it-in-python) · [Evaluation protocol](#the-evaluation-protocol) ·
 [Folders](#what-is-in-this-repository) · [Help](#when-something-goes-wrong) · [Licence](#licence) · [Citation](#how-to-cite)
 
@@ -28,7 +31,8 @@ Documentation: [mirto.readthedocs.io](https://mirto.readthedocs.io)
 A container image is one file that holds the program and everything it needs. You run it with
 [Apptainer](https://apptainer.org/) or Singularity. There is no Docker image.
 
-`mirto-0.2.0.sif` (10.4 GB) holds all nine methods with their weights. It works without internet.
+`mirto-0.3.0.sif` (11.6 GB) holds all nine methods with their weights, and what is needed to train and
+fine-tune them. It works without internet.
 
 *Weights* are the numbers a network learnt during training. Without them a method cannot run.
 
@@ -40,7 +44,7 @@ program `singularity`; the commands here work with both.
 ### 1. Get the image
 
 ```bash
-apptainer pull https://huggingface.co/soumickmj/MIRTO-containers/resolve/main/mirto-0.2.0.sif
+apptainer pull https://huggingface.co/soumickmj/MIRTO-containers/resolve/main/mirto-0.3.0.sif
 ```
 
 Download page: [huggingface.co/soumickmj/MIRTO-containers](https://huggingface.co/soumickmj/MIRTO-containers). Then
@@ -49,8 +53,8 @@ Download page: [huggingface.co/soumickmj/MIRTO-containers](https://huggingface.c
 ### 2. Try it
 
 ```bash
-apptainer run mirto-0.2.0.sif list          # the nine methods
-apptainer run --nv mirto-0.2.0.sif check    # run everything on a built-in scan
+apptainer run mirto-0.3.0.sif list          # the nine methods
+apptainer run --nv mirto-0.3.0.sif check    # run everything on a built-in scan
 ```
 
 `check` compares the new maps with stored ones and prints `ok` or `FAILED` for each method. It takes about ten
@@ -59,7 +63,7 @@ minutes with a GPU. `--nv` passes the GPU to the container. Leave it out on a co
 ### 3. Work with your own scan
 
 ```bash
-apptainer run --nv --bind /path/to/my/scans:/data:ro --bind $PWD:/work --pwd /work mirto-0.2.0.sif
+apptainer run --nv --bind /path/to/my/scans:/data:ro --bind $PWD:/work --pwd /work mirto-0.3.0.sif
 ```
 
 Replace `/path/to/my/scans` with the folder that holds your scans. Inside the container that folder is called `/data`, and the
@@ -71,9 +75,12 @@ This line opens a menu. You answer with numbers and Enter:
 What do you want to do?
   1  Run methods on one scan
   2  Run methods on a folder of scans
-  3  Show the methods
-  4  Check that everything works here
-  5  Licences and how to cite
+  3  Fine-tune a method on scans of healthy people
+  4  Train a method from the start
+  5  Run a network that was trained here
+  6  Show the methods
+  7  Check that everything works here
+  8  Licences and how to cite
   q  Quit
 ```
 
@@ -85,9 +92,35 @@ It then shows the matching command and asks before it starts.
 The same as a command, without the menu:
 
 ```bash
-apptainer run --nv --bind /path/to/my/scans:/data:ro --bind $PWD:/work --pwd /work mirto-0.2.0.sif \
+apptainer run --nv --bind /path/to/my/scans:/data:ro --bind $PWD:/work --pwd /work mirto-0.3.0.sif \
     infer --method reflect cddpm --input /data/t2.nii.gz --output results
 ```
+
+### 4. Train or fine-tune on your own scans
+
+All nine methods can be trained and fine-tuned with this image. Nothing has to be installed. You need an NVIDIA GPU and a folder with T2 scans of
+healthy people, here `healthy` in `/path/to/my/scans`:
+
+```bash
+# fine-tune: go on from the released weights
+apptainer run --nv --bind /path/to/my/scans:/data:ro --bind $PWD:/work --pwd /work mirto-0.3.0.sif \
+    finetune --method madad --data /data/healthy --output my_madad
+
+# fine-tune with LoRA: the released weights stay fixed, a small addition is trained
+apptainer run --nv --bind /path/to/my/scans:/data:ro --bind $PWD:/work --pwd /work mirto-0.3.0.sif \
+    finetune --method madad --data /data/healthy --output my_madad_lora --lora
+
+# train a new network from the start
+apptainer run --nv --bind /path/to/my/scans:/data:ro --bind $PWD:/work --pwd /work mirto-0.3.0.sif \
+    train --method madad --data /data/healthy --output my_madad_new
+
+# run your network
+apptainer run --nv --bind /path/to/my/scans:/data:ro --bind $PWD:/work --pwd /work mirto-0.3.0.sif \
+    infer --method madad --weights my_madad --input /data/t2.nii.gz --output results_mine
+```
+
+The scans are prepared, the network is trained with the code of its authors, and the calibration and thresholds are made for it. Settings, lengths and
+batch sizes: [train and fine-tune](docs/training.md).
 
 ## What comes out
 
@@ -116,7 +149,7 @@ A map value is the distance from healthy tissue in standard deviations. All file
 
 ## Common tasks
 
-In a container, write `apptainer run --nv --bind /path/to/my/scans:/data:ro --bind $PWD:/work --pwd /work mirto-0.2.0.sif` in
+In a container, write `apptainer run --nv --bind /path/to/my/scans:/data:ro --bind $PWD:/work --pwd /work mirto-0.3.0.sif` in
 place of `mirto`, and give input paths below `/data`.
 
 ```bash
@@ -138,6 +171,10 @@ mirto infer --method reflect --input t2.nii.gz --min-volume 30 --output results_
 
 # only prepare the scans, to look at skull stripping and registration first
 mirto preprocess --input-folder scans --output prepared
+
+# fine-tune with LoRA on scans of healthy people, then run the new network
+mirto finetune --method reflect --data healthy --output my_reflect --lora
+mirto infer --method reflect --weights my_reflect --input t2.nii.gz --output results_mine
 
 # everything about one method
 mirto info reflect
@@ -230,12 +267,13 @@ print(gate["passed"], gate["dice_fov"], gate["cen_mm_fov"])
 | `src/mirto/registry/` | One entry per method: input, training data, coverage, licence |
 | `src/mirto/methods/` | One adapter per method, to the code of its authors |
 | `src/mirto/core/` | Reading scans, preprocessing, calibration, geometry |
+| `src/mirto/training.py` | Training, fine-tuning, conversion and calibration |
 | `src/mirto/inference/` | Running the methods, one process each |
 | `src/mirto/evaluation/` | Evaluator and multiverse analysis |
 | `src/mirto/hub/` | Download of weights and of the authors' code |
 | `src/mirto/data/` | Atlas, calibration tables, thresholds, pinned versions of the authors' code |
 | `containers/` | Recipe of the container image |
-| `experiments/` | Analysis scripts of the paper and training notes |
+| `experiments/` | Analysis scripts of the paper, training code and settings of the methods |
 | `licences/` | Licence texts of FSL and of the SRI24 atlas |
 | `docs/`, `tests/` | Documentation and tests |
 

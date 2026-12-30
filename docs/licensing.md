@@ -25,6 +25,11 @@ weights, the atlas or FSL.
 "None stated" means that the authors give no licence. It does not mean that the code is free to use. Ask the authors before you
 pass their code on or use it beyond your own research.
 
+## Networks that you train
+
+A network fine-tuned from released weights, with or without LoRA, is derived from them, so their terms apply to it. For a network trained from the start, the terms of
+the training code and of your scans apply.
+
 ## FSL
 
 FSL may be used for **non-commercial purposes only**, and paid services to others count as commercial. The container includes
@@ -40,6 +45,7 @@ FSL with its source code. So **the containers as a whole are for non-commercial 
 | MOOD data (training of StRegA and Dinomaly2) | terms of the challenge organisers |
 | HD-BET | program: Apache-2.0; weights: CC BY 4.0 ([Zenodo](https://zenodo.org/records/14445620)) |
 | Medical-VAE (used by REFLECT and MAD-AD) | MIT |
+| Texture features for the training of REFLECT | published by the authors of REFLECT; none stated |
 | DINOv2 ViT-S/14 (used by AnomalyDINO and Dinomaly2) | Apache-2.0 |
-| WideResNet-50-2 of torchvision (part of the SCRD4AD weights) | BSD-3-Clause |
+| WideResNet-50-2 of torchvision (part of the SCRD4AD weights; start of its training) | BSD-3-Clause |
 | dcm2niix | BSD-2-Clause |

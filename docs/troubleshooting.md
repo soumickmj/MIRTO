@@ -63,6 +63,16 @@ Find your message below. Messages start with `mirto:` or with the case name.
 | `no released weights for: ...` | Check the method name |
 | `.../... is missing` or `is damaged or changed` (`weights verify`) | Fetch the weights again |
 
+## Training and fine-tuning
+
+`<output>/training/log.txt` holds everything the training code printed.
+
+| Problem | Cause and solution |
+| --- | --- |
+| `CUDA out of memory` in the log | Start again in a new output folder with a smaller `--batch` |
+| The training was interrupted | Start the same command again: it goes on after the last finished step |
+| Other settings are wanted for a started training | Choose a new output folder |
+
 ## `mirto check`
 
 A `FAILED` line means that a map differs from the stored one by more than the limit, or that a method did not finish. The lines

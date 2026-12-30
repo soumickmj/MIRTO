@@ -26,7 +26,7 @@ This makes the folder `dinomaly2` with the authors' code and our scripts at the 
         --backbone dinov2reg_vit_small_14 --image_size 280 --crop_size 280 --total_iters 40000 \
         --batch_size 32 --num_workers 8 --ckpt_interval 1000 --no_wandb
 
-**Fine-tuning:** add `--weights ../released/dinomaly2/model.safetensors --lr_scale 0.1` and a smaller number of `--total_iters`.
+**Fine-tuning:** add `--weights ../released/dinomaly2/model.safetensors --lr_scale 0.1` and a smaller number of `--total_iters`. For LoRA of rank 8, add `--lora 8` as well.
 
 ## Settings and checkpoint
 

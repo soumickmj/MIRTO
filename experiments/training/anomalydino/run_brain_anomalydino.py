@@ -30,7 +30,7 @@ import numpy as np
 import nibabel as nib
 import faiss
 import torch
-from safetensors.torch import save_file
+from safetensors.torch import load_file, save_file
 
 from src.backbones import get_model
 from src.utils import dists2map
@@ -72,6 +72,7 @@ def parse_args():
 
     # build_membank
     p.add_argument("--train_raw", help="Directory with healthy *.nii.gz volumes.")
+    p.add_argument("--extend", help="Memory bank (.safetensors) to which the patches are added.")
     p.add_argument("--n_ref_volumes", type=int, default=50)
     p.add_argument("--slice_stride", type=int, default=2)
     p.add_argument("--central_fraction", type=float, default=0.8)
@@ -249,6 +250,9 @@ def build_membank(args):
 
     if args.knn_metric == "L2_normalized":
         faiss.normalize_L2(feats_all)
+    if args.extend:  # an earlier bank first, then the patches of these scans
+        feats_all = np.concatenate([load_file(args.extend)["bank"].numpy(), feats_all]).astype("float32")
+        print(f"With the earlier bank: {feats_all.shape}")
     index = faiss.IndexFlatL2(feats_all.shape[1])
     index.add(feats_all)
     faiss.write_index(index, args.membank_path)

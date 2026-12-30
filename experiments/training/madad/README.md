@@ -29,7 +29,7 @@ IXI T2, Guys (1.5 T), 319 volumes, skull-stripped (see `../README.md`). The load
 
 `--nproc_per_node` is the number of GPUs, over which the batch is divided.
 
-**Fine-tuning:** add `--weights ../released/madad/model.safetensors` and use `--lr 1e-5` with fewer epochs. Checkpoints are written every `--ckpt-every` epochs (10), so a shorter run needs a smaller value.
+**Fine-tuning:** add `--weights ../released/madad/model.safetensors` and use `--lr 1e-5` with fewer epochs. Checkpoints are written every `--ckpt-every` epochs (10), so a shorter run needs a smaller value. For LoRA of rank 8, add `--lora 8` as well.
 
 ## Checkpoint
 

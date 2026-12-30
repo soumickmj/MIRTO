@@ -8,7 +8,7 @@ index 8c2ff18..95af648 100644
  kornia==0.6.4
 +wandb>=0.15.0
 diff --git a/train-MAD-AD.py b/train-MAD-AD.py
-index 0202887..e062886 100644
+index 0202887..4de98a3 100644
 --- a/train-MAD-AD.py
 +++ b/train-MAD-AD.py
 @@ -19,9 +19,14 @@ import os
@@ -87,13 +87,16 @@ index 0202887..e062886 100644
      else:
          logger = create_logger(None)
  
-@@ -177,13 +226,30 @@ def main(args):
+@@ -177,13 +226,33 @@ def main(args):
      assert args.image_size % 8 == 0, "Image size must be divisible by 8 (for the VAE encoder)."
      latent_size = args.image_size // 8
      model = UNET_models[args.model](latent_size=latent_size)
 +    if args.weights:  # fine-tuning: start from released weights
 +        from safetensors.torch import load_file
 +        model.load_state_dict(load_file(args.weights))
++    if args.lora:
++        from lora import add_lora
++        add_lora(model, args.lora)
      model = DDP(model.to(device), device_ids=[rank])
      diffusion = create_diffusion(timestep_respacing="ddim10", predict_xstart=True, sigma_small=False, learn_sigma = False, diffusion_steps=10)  # default: 10 steps, linear noise schedule
  
@@ -119,7 +122,7 @@ index 0202887..e062886 100644
      vae.eval()
  
      
-@@ -196,16 +262,51 @@ def main(args):
+@@ -196,16 +265,51 @@ def main(args):
          transforms.Normalize(mean=[0.5], std=[0.5], inplace=True)
      ])
      
@@ -175,7 +178,7 @@ index 0202887..e062886 100644
  
      adjusted_epochs = args.epochs
  
-@@ -228,18 +329,18 @@ def main(args):
+@@ -228,18 +332,18 @@ def main(args):
      model.train()  # important! This enables embedding dropout for classifier-free guidance
  
      # Variables for monitoring/logging purposes:
@@ -200,7 +203,7 @@ index 0202887..e062886 100644
          logger.info(f"Beginning epoch {epoch}...")
          set_random_seed()
          for ii, (x, brainmask, _) in enumerate(loader):
-@@ -295,6 +396,19 @@ def main(args):
+@@ -295,6 +399,19 @@ def main(args):
                  avg_mse = avg_mse.item() / dist.get_world_size()
                  avg_mp = avg_mp.item() / dist.get_world_size()
                  logger.info(f"Training (step={train_steps:07d}) MSE Loss: {avg_mse:.4f}, Mask_pred Loss: {avg_mp:.4f}, Train Steps/Sec: {steps_per_sec:.2f}")
@@ -220,7 +223,7 @@ index 0202887..e062886 100644
                  # Reset monitoring variables:
                  running_loss = 0
                  running_mse = 0
-@@ -362,6 +476,15 @@ def main(args):
+@@ -362,6 +479,15 @@ def main(args):
              logger.info('*'*50)
              logger.info(f"(VAlidation - MSE Loss: {avg_mse_val:.4f}, Mask_pred Loss: {avg_mp_val:.4f}, Train Steps/Sec: {steps_per_sec:.2f}")
              logger.info('*'*50)
@@ -236,7 +239,7 @@ index 0202887..e062886 100644
              # Reset monitoring variables:
  
              log_steps_val = 0
-@@ -372,39 +495,48 @@ def main(args):
+@@ -372,39 +498,48 @@ def main(args):
                  best_running_mse = running_mse_val
                  if rank == 0: 
                      # Save checkpoint:
@@ -294,7 +297,7 @@ index 0202887..e062886 100644
                  logger.info(f"Saved checkpoint to {checkpoint_path}")
  
              model.train()      
-@@ -416,6 +548,11 @@ def main(args):
+@@ -416,6 +551,11 @@ def main(args):
      model.eval()  # important! This disables randomized embedding dropout
  
      logger.info("Done!")
@@ -306,7 +309,7 @@ index 0202887..e062886 100644
      cleanup()
      
  
-@@ -423,7 +560,7 @@ if __name__ == "__main__":
+@@ -423,7 +563,7 @@ if __name__ == "__main__":
      parser = argparse.ArgumentParser()
      parser.add_argument("--model", type=str, choices=['UNet_XS', 'UNet_S', 'UNet_M', 'UNet_L', 'UNet_XL'], default="UNet_L")
      parser.add_argument("--image-size", type=int, default=256)
@@ -315,7 +318,7 @@ index 0202887..e062886 100644
      parser.add_argument("--epochs", type=int, default=200)
      parser.add_argument("--warmup-epochs", type=int, default=10)
      parser.add_argument("--global-batch-size", type=int, default=96)
-@@ -436,8 +573,25 @@ if __name__ == "__main__":
+@@ -436,8 +576,26 @@ if __name__ == "__main__":
      parser.add_argument("--local-rank", type=int, default=0)
      parser.add_argument("--mask-ratio", type=float, default=0.75)
      parser.add_argument("--augmentation", type=lambda v: True if v.lower() in ('yes','true','t','y','1') else False, default=False)
@@ -323,6 +326,7 @@ index 0202887..e062886 100644
 +    parser.add_argument("--resume", type=str, default=None, help="Path to checkpoint to resume from")
 +    parser.add_argument("--experiment-name", type=str, default=None, help="Custom experiment name (for resumption)")
 +    parser.add_argument("--weights", type=str, default=None, help="Released model.safetensors to start from (fine-tuning)")
++    parser.add_argument("--lora", type=int, default=0, help="LoRA of this rank instead of training all weights")
 +    parser.add_argument("--nifti-dir", type=str, default=None, help="Folder with skull-stripped .nii.gz scans, in place of --dataset")
 +    parser.add_argument("--dataset", type=str, default=None, 
 +                        choices=['MOOD_3T', 'MOOD_IXI_3T', 'MOOD_IXI_3T_15T', 'IXI_3T', 'IXI_15T',

@@ -25,7 +25,7 @@ The released weights: IXI T2, HH (3 T), 185 volumes (`../splits/ixi_t2_hh_3t.csv
 
 The result is `../run/final_model.pth`.
 
-**Fine-tuning:** add `--weights ../released/scrd4ad/model.safetensors --lr 1e-4` and a smaller number of `--iterations`.
+**Fine-tuning:** add `--weights ../released/scrd4ad/model.safetensors --lr 1e-4` and a smaller number of `--iterations`. For LoRA of rank 8, add `--lora 8` as well.
 
 ## Settings and checkpoint
 

@@ -27,10 +27,17 @@ python=$(command -v python) || { echo "no python found: activate an environment 
 git clone --quiet "$url" "$folder"
 git -C "$folder" checkout --quiet "$commit"
 [ ! -e "$here/$method/changes.patch" ] || git -C "$folder" apply --whitespace=nowarn "$here/$method/changes.patch"
+# LoRA: the gradient checkpoints in the code of the authors must leave out weights that are fixed
+grep -rl --include='*.py' 'args = tuple(inputs) + tuple(params)' "$folder" |
+    xargs -r sed -i 's/args = tuple(inputs) + tuple(params)/args = tuple(inputs) + tuple(p for p in params if p.requires_grad)/' || true
+cp "$here/../../src/mirto/core/lora.py" "$folder/"
 for item in "$here/$method"/*; do
     case ${item##*/} in README.md | changes.patch | requirements.txt) ;; *) cp -r "$item" "$folder/" ;; esac
 done
 
+if [ -n "${NO_PACKAGES:-}" ]; then  # the container image installs them all at once
+    echo "ready: $folder"; exit
+fi
 if command -v uv >/dev/null; then
     uv pip install --python "$python" -r "$here/$method/requirements.txt"
 else

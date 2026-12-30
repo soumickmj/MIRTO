@@ -2,8 +2,8 @@
 
 MIRTO has two parts.
 
-1. **Methods.** Nine published unsupervised anomaly segmentation methods for T2-weighted brain MRI, behind one command. They were
-   trained on healthy brains only. For each scan they give an anomaly map, a segmentation, and a true/false answer per slice and per
+1. **Methods.** Nine published unsupervised anomaly segmentation methods for T2-weighted brain MRI, behind one command. They
+   learn from healthy brains only. The weights of the paper are included, and every method can be trained or fine-tuned. For each scan they give an anomaly map, a segmentation, and a true/false answer per slice and per
    volume.
 2. **Evaluation.** The protocol of the paper
    [*MIRTO: a registration-gated, multiverse-tested evaluation protocol for unsupervised anomaly segmentation in brain
@@ -19,12 +19,12 @@ Research use only.
 | You want to | Go to |
 | --- | --- |
 | See what you need | [Requirements](requirements.md) |
-| Run the methods without installing Python packages | [Container](containers.md), then [quick start](quickstart.md) |
+| Run, train or fine-tune the methods without installing Python packages | [Container](containers.md), then [quick start](quickstart.md) |
 | Install MIRTO in Python | [Install](install.md) |
 | Get a segmentation, or true/false per slice or per volume | [Results](results.md) |
 | Know how each method works and what it was trained on | [Methods](methods.md) |
 | Compare the results with labels | [Test](testing.md) |
-| Train or fine-tune a method | [Train and fine-tune](training.md) |
+| Train or fine-tune a method, with all weights or LoRA | [Train and fine-tune](training.md) |
 | Evaluate your own anomaly maps | [Evaluation](evaluation.md) |
 
 ## Words used in these pages

@@ -96,6 +96,18 @@ apptainer pull https://huggingface.co/soumickmj/{title}-containers/resolve/main/
 {start} {file} {example}
 ```
 
+Every method can also be trained and fine-tuned with the image, on T2 scans of healthy people. Nothing has to be installed:
+
+```bash
+{start} {file} finetune --method madad --data /data/healthy --output my_madad              # all weights
+{start} {file} finetune --method madad --data /data/healthy --output my_madad_lora --lora  # LoRA
+{start} {file} train --method madad --data /data/healthy --output my_madad_new             # from the start
+{start} {file} infer --method madad --weights my_madad --input /data/t2.nii.gz --output results
+```
+
+LoRA is for all methods but AnomalyDINO, which has a memory bank in place of a trained network.
+[Train and fine-tune]({CODE}/blob/HEAD/docs/training.md) has the settings.
+
 `singularity` works in place of `apptainer`. Leave out `--nv` on a computer without an NVIDIA GPU. Compare `sha256sum {file}` with
 `{file}.sha256`.
 

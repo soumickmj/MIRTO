@@ -170,7 +170,20 @@ def test_training_prepares_scans_that_are_not_ready(atlas_scan, tmp_path, monkey
 def test_strega_menu_asks_whether_the_scans_are_ready(answer, end, tmp_path, monkeypatch, capsys):
     from mirto.menu import strega_menu
 
-    answers = iter(["2", str(tmp_path), answer, "net", "n", "q"])
+    answers = iter(["3", str(tmp_path), answer, "net", "n", "q"])
     monkeypatch.setattr("builtins.input", lambda _: next(answers))
     assert strega_menu() == 0
     assert f"strega train --data {tmp_path} --output net{end}\n" in capsys.readouterr().out
+
+
+def test_menus_offer_fine_tuning(tmp_path, monkeypatch, capsys):
+    from mirto import menu
+
+    monkeypatch.setattr(menu, "methods", lambda: {"madad": dict(id="madad", name="MAD-AD", short="")})
+    answers = iter(["3", "1", str(tmp_path), "n", "y", "y", "net", "n", "q"])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+    assert menu.menu() == 0
+    assert f"mirto finetune --method madad --data {tmp_path} --lora --output net\n" in capsys.readouterr().out
+    answers = iter(["2", "y", "n", str(tmp_path), "n", "net", "n", "q"])
+    assert menu.strega_menu() == 0
+    assert f"strega finetune --data {tmp_path} --output net\n" in capsys.readouterr().out

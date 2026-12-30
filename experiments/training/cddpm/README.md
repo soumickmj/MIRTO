@@ -34,7 +34,7 @@ CSV columns: `img_name,img_path,mask_path,seg_path,age,label`; paths are relativ
 
 On one GPU, add `trainer.devices=1 trainer.strategy=auto`. The batch (`datamodule.cfg.batch_size`, 32) must not be larger than the number of training scans on each GPU: each scan gives one slice per step, and incomplete batches are dropped.
 
-**Fine-tuning:** add `+weights=$PWD/../released/cddpm/model.safetensors datamodule.cfg.lr=1e-5`.
+**Fine-tuning:** add `+weights=$PWD/../released/cddpm/model.safetensors datamodule.cfg.lr=1e-5`. For LoRA of rank 8, add `+lora=8` as well.
 
 `test_after_training` is on by default, but neither test set named in the data module config is in the list of the patched `src/train.py`, so both are skipped.
 

@@ -3,12 +3,16 @@
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The project uses semantic versioning once it reaches 1.0.0; until then, any minor version can change an interface.
 
-## Unreleased
+## [0.3.0] - 2026-12-30
 
 ### Added
 
-- Training and fine-tuning of all methods without writing code: `setup.sh` sets up each of the eight methods from their authors, `--weights`
-  starts from the released weights, `make_splits.py` and `skull_strip.py` prepare the scans.
+- The container trains and fine-tunes all nine methods: `mirto train` and `mirto finetune`, also in the menu. Fine-tuning starts from the
+  released weights, and changes all weights or, with `--lora`, trains an addition of low rank.
+- `mirto infer --weights` runs a network of your own, `mirto calibrate` makes its calibration table and thresholds, and `mirto convert` converts
+  the result of the training code.
+- Training outside the container: `setup.sh` sets up each of the eight methods from their authors, `--weights` starts from the released weights,
+  `--lora` trains an addition of low rank, `make_splits.py` and `skull_strip.py` prepare the scans.
 - Installation instructions for uv, pip, conda and Poetry.
 
 ### Fixed

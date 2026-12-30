@@ -35,5 +35,5 @@ From: python:3.12-slim
 
 %labels
     Author Soumick Chatterjee
-    Version 0.2.0
+    Version 0.3.0
     Usage Research use only. Non-commercial (contains FSL).

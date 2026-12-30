@@ -5,7 +5,7 @@ There are two ways to run MIRTO.
 | | [Container](containers.md) | Python installation |
 | --- | --- | --- |
 | You need | Linux with Apptainer or Singularity | Linux, Python 3.11 or later, git |
-| Weights | Inside `mirto-0.2.0.sif` | Downloaded with `mirto weights fetch` |
+| Weights | Inside `mirto-0.3.0.sif` | Downloaded with `mirto weights fetch` |
 | FSL | Inside | You install it |
 | Internet | Only to get the image | To install and to fetch the files |
 | Best for | Using the methods, offline machines | Changing the code, using it from Python |

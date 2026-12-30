@@ -138,7 +138,7 @@ index eeb5990..ca7f01b 100644
          clz.extra_repr = _ex_repr
      else:
 diff --git a/src/train.py b/src/train.py
-index e9c6fb4..48b039a 100644
+index e9c6fb4..b591cdd 100644
 --- a/src/train.py
 +++ b/src/train.py
 @@ -6,7 +6,10 @@ from pytorch_lightning import (
@@ -186,7 +186,7 @@ index e9c6fb4..48b039a 100644
          log.info(f"Instantiating datamodule <{cfg.datamodule._target_}>") 
          datamodule_train: LightningDataModule = hydra.utils.instantiate(cfg.datamodule,fold=fold) # instantiate datamodule
  
-@@ -78,6 +85,11 @@ def train(cfg: DictConfig) -> Optional[float]:
+@@ -78,6 +85,14 @@ def train(cfg: DictConfig) -> Optional[float]:
          log.info(f"Instantiating model <{cfg.model._target_}>")
          # Uncomment line below for incorporating contrastive encoder
          model: LightningModule = hydra.utils.instantiate(cfg.model,prefix=prefix,fold=fold) # instantiate model
@@ -195,10 +195,13 @@ index e9c6fb4..48b039a 100644
 +            released = load_file(cfg.weights)
 +            model.encoder.encoder.load_state_dict({k[8:]: v for k, v in released.items() if k.startswith('encoder.')})
 +            model.diffusion.model.load_state_dict({k[5:]: v for k, v in released.items() if k.startswith('unet.')})
++        if cfg.get('lora'):
++            from lora import add_lora
++            add_lora(model, cfg.lora)
          
          # Default version
          # model: LightningModule = hydra.utils.instantiate(cfg.model,prefix=prefix) # instantiate model
-@@ -111,11 +123,10 @@ def train(cfg: DictConfig) -> Optional[float]:
+@@ -111,11 +126,10 @@ def train(cfg: DictConfig) -> Optional[float]:
                      logger.append(hydra.utils.instantiate(lg_conf))
  
          # Load checkpoint if specified
@@ -213,7 +216,7 @@ index e9c6fb4..48b039a 100644
  
          # Init lightning trainer
          log.info(f"Instantiating trainer <{cfg.trainer._target_}>")
-@@ -136,16 +147,28 @@ def train(cfg: DictConfig) -> Optional[float]:
+@@ -136,16 +150,28 @@ def train(cfg: DictConfig) -> Optional[float]:
  
  
          if (not cfg.get('onlyEval',False) or cfg.get('resume_train',False)) : # train model

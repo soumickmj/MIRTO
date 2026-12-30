@@ -1,5 +1,5 @@
 diff --git a/train_REFLECT-2.py b/train_REFLECT-2.py
-index 2117900..20b573c 100644
+index 2117900..81aa46c 100644
 --- a/train_REFLECT-2.py
 +++ b/train_REFLECT-2.py
 @@ -5,6 +5,7 @@ torch.backends.cudnn.allow_tf32 = True
@@ -34,7 +34,7 @@ index 2117900..20b573c 100644
      except:
          raise Exception('REFLECT-1 trained model could not be found or it is not consistent with model params.')
      
-@@ -120,22 +127,37 @@ def main(args):
+@@ -120,22 +127,40 @@ def main(args):
      logger.info('First velocity model loaded')
          
  
@@ -42,6 +42,9 @@ index 2117900..20b573c 100644
 +    first_velocity_model = deepcopy(model).to(device)  # frozen teacher (REFLECT-1)
      requires_grad(first_velocity_model, False)
  
++    if args.lora:
++        from lora import add_lora
++        add_lora(model, args.lora)
 +    # Resume the student (REFLECT-2) from its own checkpoint if one exists.
 +    resume_ckpt = None
 +    if args.last_trained_epoch != 0:
@@ -75,7 +78,7 @@ index 2117900..20b573c 100644
          embedding_dim = 4
          compression_factor = 8
          
-@@ -153,10 +175,16 @@ def main(args):
+@@ -153,10 +178,16 @@ def main(args):
      
      if args.dataset == 'BraTS':
          dataset = BraTS2021Dataset('train', rootdir=args.data_dir, transform=transform, image_size=args.image_size, augment=args.augmentation, modality=args.modality, embedding_dim=embedding_dim, compression_factor=compression_factor, dtd_emb_dir=os.path.join(args.dtd_dir, f'dtd_embeddings_medical_{args.vae}.npy'))
@@ -94,7 +97,7 @@ index 2117900..20b573c 100644
          
          
      if args.global_batch_size < 64:
-@@ -176,6 +204,31 @@ def main(args):
+@@ -176,6 +207,31 @@ def main(args):
          num_training_steps=args.epochs*2,
      )
  
@@ -126,7 +129,7 @@ index 2117900..20b573c 100644
      # Prepare models for training:
      model.train()  # important! This enables embedding dropout for classifier-free guidance
      first_velocity_model.eval()  # important! This enables embedding dropout for classifier-free guidance
-@@ -188,7 +241,12 @@ def main(args):
+@@ -188,7 +244,12 @@ def main(args):
  
      logger.info(f"Training for {adjusted_epochs} epochs...")
      
@@ -140,7 +143,7 @@ index 2117900..20b573c 100644
          logger.info(f"Beginning epoch {epoch}...")
          for ii, (x, replacement, mask) in enumerate(loader):
              x = x.to(device)
-@@ -237,6 +295,11 @@ def main(args):
+@@ -237,6 +298,11 @@ def main(args):
                  avg_loss = avg_loss.item() / dist.get_world_size()
  
                  logger.info(f"(step={train_steps:07d}) MSE Loss: {avg_loss:.4f}, Train Steps/Sec: {steps_per_sec:.2f}")
@@ -152,7 +155,7 @@ index 2117900..20b573c 100644
                  # Reset monitoring variables:
                  running_loss = 0
                  log_steps = 0
-@@ -244,21 +307,29 @@ def main(args):
+@@ -244,21 +310,29 @@ def main(args):
  
          scheduler.step()
          
@@ -186,11 +189,12 @@ index 2117900..20b573c 100644
      cleanup()
  
  if __name__ == "__main__":
-@@ -274,13 +345,18 @@ if __name__ == "__main__":
+@@ -274,13 +348,19 @@ if __name__ == "__main__":
      parser.add_argument("--local-rank", type=int, default=0)
      parser.add_argument("--data-dir", type=str, default='.')
      parser.add_argument("--dtd-dir", type=str, default='.')
 +    parser.add_argument("--cache-dir", type=str, default=None, help="Slice cache dir for --dataset NIFTI; defaults to the value stored in REFLECT-1 args.yml.")
++    parser.add_argument("--lora", type=int, default=0, help="LoRA of this rank instead of training all weights")
      parser.add_argument("--REFLECT-1-path", type=str, default='.')
      parser.add_argument("--augmentation", type=lambda v: True if v.lower() in ('yes','true','t','y','1') else False, default=True)
      parser.add_argument("--max-objects", type=int, default=4)
@@ -205,7 +209,7 @@ index 2117900..20b573c 100644
      try:
          with open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(args.REFLECT_1_path))), 'args.yml'), 'r') as file:
              config = yaml.safe_load(file)  
-@@ -288,11 +364,22 @@ if __name__ == "__main__":
+@@ -288,11 +368,22 @@ if __name__ == "__main__":
          args.image_size = int(config['image_size'])
          args.modality = config['modality']
          args.vae = config['vae']
@@ -230,7 +234,7 @@ index 2117900..20b573c 100644
 +            args.last_trained_epoch = 0
      main(args)
 diff --git a/train_REFLECT.py b/train_REFLECT.py
-index b6a5011..5aa935a 100644
+index b6a5011..4fa4235 100644
 --- a/train_REFLECT.py
 +++ b/train_REFLECT.py
 @@ -5,6 +5,7 @@ torch.backends.cudnn.allow_tf32 = True
@@ -275,7 +279,7 @@ index b6a5011..5aa935a 100644
  
  
      # Create model:
-@@ -103,16 +110,21 @@ def main(args):
+@@ -103,16 +110,24 @@ def main(args):
          in_channels = out_channels = 4
          
      model = UNET_models[args.model](in_channels=in_channels, out_channels=out_channels)
@@ -283,6 +287,9 @@ index b6a5011..5aa935a 100644
 +    if args.weights:  # fine-tuning: start from released weights
 +        from safetensors.torch import load_file
 +        logger.info(model.load_state_dict(load_file(args.weights)))
++    if args.lora:
++        from lora import add_lora
++        add_lora(model, args.lora)
 +    resume_ckpt = None  # full checkpoint dict (model+opt+sched+epoch) loaded if resuming
 +    if args.last_trained_epoch != 0:
          try:
@@ -305,7 +312,7 @@ index b6a5011..5aa935a 100644
  
  
      if rank == 0:
-@@ -126,14 +138,14 @@ def main(args):
+@@ -126,14 +141,14 @@ def main(args):
  
      if args.vae == 'kl_f4':
          vae_model_path = hf_hub_download(repo_id="farzadbz/Medical-VAE", filename="VAE-Medical-klf4.pt")
@@ -322,7 +329,7 @@ index b6a5011..5aa935a 100644
          embedding_dim = 4
          compression_factor = 8
          
-@@ -151,10 +163,17 @@ def main(args):
+@@ -151,10 +166,17 @@ def main(args):
      
      if args.dataset == 'BraTS':
          dataset = BraTS2021Dataset('train', rootdir=args.data_dir, transform=transform, image_size=args.image_size, augment=args.augmentation, modality=args.modality, embedding_dim=embedding_dim, compression_factor=compression_factor, dtd_emb_dir=os.path.join(args.dtd_dir, f'dtd_embeddings_medical_{args.vae}.npy'))
@@ -342,7 +349,7 @@ index b6a5011..5aa935a 100644
      
      if args.global_batch_size < 64:
          accumulation_steps = 4
-@@ -173,6 +192,31 @@ def main(args):
+@@ -173,6 +195,31 @@ def main(args):
          num_training_steps=args.epochs*2,
      )
  
@@ -374,7 +381,7 @@ index b6a5011..5aa935a 100644
      # Prepare models for training:
      model.train()  # important! This enables embedding dropout for classifier-free guidance
  
-@@ -184,10 +228,13 @@ def main(args):
+@@ -184,10 +231,13 @@ def main(args):
  
      logger.info(f"Training for {adjusted_epochs} epochs...")
      
@@ -391,7 +398,7 @@ index b6a5011..5aa935a 100644
          logger.info(f"Beginning epoch {epoch}...")
          for ii, (x, replacement, mask) in enumerate(loader):
              x = x.to(device)
-@@ -227,6 +274,11 @@ def main(args):
+@@ -227,6 +277,11 @@ def main(args):
                  avg_loss = avg_loss.item() / dist.get_world_size()
  
                  logger.info(f"(step={train_steps:07d}) MSE Loss: {avg_loss:.4f}, Train Steps/Sec: {steps_per_sec:.2f}")
@@ -403,7 +410,7 @@ index b6a5011..5aa935a 100644
                  # Reset monitoring variables:
                  running_loss = 0
                  log_steps = 0
-@@ -234,14 +286,16 @@ def main(args):
+@@ -234,14 +289,16 @@ def main(args):
  
          scheduler.step()
          
@@ -424,7 +431,7 @@ index b6a5011..5aa935a 100644
                  }
                  checkpoint_path = f"{args.checkpoint_dir}/last.pt"
                  torch.save(checkpoint, checkpoint_path)
-@@ -254,12 +308,14 @@ def main(args):
+@@ -254,12 +311,14 @@ def main(args):
              
      
      logger.info("Done!")
@@ -440,11 +447,12 @@ index b6a5011..5aa935a 100644
      parser.add_argument("--model", type=str, choices=['UNet_XS', 'UNet_S', 'UNet_M', 'UNet_L', 'UNet_XL'], default="UNet_L")
      parser.add_argument("--image-size", type=int, choices=[128, 256], default=256)
      parser.add_argument("--modality", type=str, choices=['T1', 'T2', 'FLAIR', 'T1CE'], default="T1")
-@@ -275,8 +331,13 @@ if __name__ == "__main__":
+@@ -275,8 +334,14 @@ if __name__ == "__main__":
      parser.add_argument("--local-rank", type=int, default=0)
      parser.add_argument("--data-dir", type=str, default='.')
      parser.add_argument("--dtd-dir", type=str, default='.')
 +    parser.add_argument("--weights", type=str, default=None, help="Released model.safetensors to start from (fine-tuning).")
++    parser.add_argument("--lora", type=int, default=0, help="LoRA of this rank instead of training all weights")
 +    parser.add_argument("--cache-dir", type=str, default='.', help="Slice cache dir for --dataset NIFTI (from prepare_nifti_slices.py).")
      parser.add_argument("--augmentation", type=lambda v: True if v.lower() in ('yes','true','t','y','1') else False, default=True)
      parser.add_argument("--max-objects", type=int, default=4)

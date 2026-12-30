@@ -148,6 +148,8 @@ def main():
                              'on the same dataset). Defaults to a file inside data_path.')
     parser.add_argument('--weights', type=str, default=None,
                         help='Released model.safetensors to start from (fine-tuning)')
+    parser.add_argument('--lora', type=int, default=0,
+                        help='LoRA of this rank instead of training all weights')
     parser.add_argument('--lr_scale', type=float, default=1.0,
                         help='Factor on both learning rates; below 1 for fine-tuning')
     parser.add_argument('--ckpt_interval', type=int, default=1000)
@@ -205,14 +207,17 @@ def main():
 
     model, bottleneck, decoder = build_model(args, device)
     trainable = nn.ModuleList([bottleneck, decoder])
+    if args.weights:
+        from safetensors.torch import load_file
+        model.load_state_dict(load_file(args.weights))
+    if args.lora:
+        from lora import add_lora
+        add_lora(model, args.lora)
 
     if world_size > 1:
         model = DDP(model, device_ids=[local_rank], output_device=local_rank,
                     find_unused_parameters=False)
     core = model.module if isinstance(model, DDP) else model
-    if args.weights:
-        from safetensors.torch import load_file
-        core.load_state_dict(load_file(args.weights))
 
     optimizer = StableAdamW([{'params': bottleneck[0].parameters(), 'lr': 2e-4 * args.lr_scale},
                              {'params': bottleneck[1].parameters()},

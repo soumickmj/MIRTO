@@ -28,3 +28,5 @@ The bank is written twice: `membank.faiss` for the authors' code, and `membank.s
 ## Result
 
 DINOv2 ViT-S/14, L2-normalised features of length 384, 147,808 patches, seed 0. Built in 35 seconds on one GPU.
+
+**Adding scans to the released memory bank:** add `--extend ../released/anomalydino/model.safetensors`.

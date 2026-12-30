@@ -27,7 +27,7 @@ IXI T2, Guys and HH, 504 volumes (`../splits/ixi_t2_all.csv`), skull-stripped. B
 
 `WANDB_MODE=disabled` is needed if you do not want logging. On one GPU, `python train.py` with the same options is enough.
 
-**Fine-tuning:** add `--weights ../released/itermask3d/model.safetensors` and use `--lr 1e-4` with fewer epochs. Weights are written every `--save_epoch` epochs, so a shorter run needs a smaller value.
+**Fine-tuning:** add `--weights ../released/itermask3d/model.safetensors` and use `--lr 1e-4` with fewer epochs. Weights are written every `--save_epoch` epochs, so a shorter run needs a smaller value. For LoRA of rank 8, add `--lora 8` as well.
 
 ## Settings and checkpoint
 

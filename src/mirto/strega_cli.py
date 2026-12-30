@@ -9,15 +9,12 @@ from pathlib import Path
 from mirto import __version__, cli
 from mirto.core.calibration import BUDGETS
 from mirto.core.io import InputError, scratch_in
-from mirto.registry import every_method
+from mirto.registry import every_method, select, weights_root
 
 BANNER = f"StRegA {__version__} (part of MIRTO)    Research use only. Non-commercial (contains FSL)."
 DATA = "folder of scans, or the output folder of strega preprocess. Scans that are not prepared are prepared first"
 RAW_THRESHOLD = 0.2  # of the original StRegA code, on the uncalibrated map
-NO_WEIGHTS = """No trained network comes with this container. You can
-  - train one on scans of healthy people:   strega train
-  - use a trained one: bind its folder and give it with --weights. A StRegA network trained on MOOD and IXI (T1, T2, PD) is at
-    https://huggingface.co/soumickmj/StRegA_cceVAE2D_Brain_MOOD_IXIT1_IXIT2_IXIPD (download the folder, no conversion needed)"""
+WEIGHTS = "folder with model.safetensors, or a checkpoint file (default: the network that comes with the container)"
 
 
 def staged(weights: Path, root: Path) -> Path:
@@ -50,6 +47,10 @@ def staged(weights: Path, root: Path) -> Path:
 def run_infer(args) -> int:
     from mirto.inference.infer import infer, new_output
 
+    paths = cli.scans_of(args.input_folder or args.input, bool(args.input_folder))
+    if not args.weights:
+        return infer(paths, args.output, select(["strega"]), args.device, args.budget, args.threshold, args.preprocessed, args.keep_names,
+                     args.force, min_volume=args.min_volume)  # fmt: skip
     new_output(args.output)  # first, because the weights may need 3 GB of temporary space there
     with tempfile.TemporaryDirectory() as tmp:
         folder = staged(args.weights, Path(tmp))
@@ -61,7 +62,6 @@ def run_infer(args) -> int:
             print("These weights have no calibration: the map is the plain difference, not a number of standard deviations.\n"
                   f"Threshold: {threshold or RAW_THRESHOLD}. Better: strega calibrate, with scans of healthy people")  # fmt: skip
             threshold = threshold or RAW_THRESHOLD
-        paths = cli.scans_of(args.input_folder or args.input, bool(args.input_folder))
         return infer(paths, args.output, [card], args.device, args.budget, threshold, args.preprocessed, args.keep_names, args.force,
                      min_volume=args.min_volume)  # fmt: skip
 
@@ -104,7 +104,10 @@ def run_train(args) -> int:
     from mirto.inference.infer import pick_device
     from mirto.train_strega import train
 
-    return train(healthy_scans(args, args.output / "prepared_scans"), args.output, args.epochs, args.batch, args.rate, args.context, args.beta, pick_device(args.device), args.seed)
+    scans = healthy_scans(args, args.output / "prepared_scans")
+    with tempfile.TemporaryDirectory() as tmp:
+        start = staged(args.weights or weights_root() / "strega", Path(tmp)) / "model.safetensors" if args.tune else None
+        return train(scans, args.output, args.epochs, args.batch, args.rate, args.context, args.beta, pick_device(args.device), args.seed, start, args.lora)
 
 
 def run_calibrate(args) -> int:
@@ -125,8 +128,21 @@ def run_calibrate(args) -> int:
     return 0
 
 
+def training_options(p: argparse.ArgumentParser, epochs: int, rate: float) -> None:
+    p.add_argument("--data", type=Path, required=True, metavar="FOLDER", help=DATA)
+    p.add_argument("--preprocessed", action="store_true", help="the scans are skull-stripped and in SRI24 space already")
+    p.add_argument("--output", type=Path, required=True, metavar="FOLDER", help="folder for the network; an interrupted training goes on")
+    p.add_argument("--epochs", type=int, default=epochs, help=f"default {epochs}")
+    p.add_argument("--batch", type=int, default=64, help="slices per step (default 64)")
+    p.add_argument("--rate", type=float, default=rate, help=f"learning rate (default {rate:g})")
+    p.add_argument("--context", type=float, default=0.5, help="weight of the context-encoding part, 0 to 1 (default 0.5)")
+    p.add_argument("--beta", type=float, default=0.01, help="weight of the KL divergence (default 0.01)")
+    p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--device", default="auto", metavar="auto|cuda|cpu")
+
+
 def parser() -> argparse.ArgumentParser:
-    top = argparse.ArgumentParser("strega", description=BANNER, epilog=NO_WEIGHTS, formatter_class=argparse.RawDescriptionHelpFormatter)
+    top = argparse.ArgumentParser("strega", description=BANNER, epilog="Without a command, in a terminal: a menu.")
     top.add_argument("--version", action="version", version=__version__)
     sub = top.add_subparsers(dest="command", metavar="command")
 
@@ -139,17 +155,14 @@ def parser() -> argparse.ArgumentParser:
     p = add("preprocess", run_preprocess, "prepare scans: skull stripping, registration to SRI24, tissue map (FSL FAST)")
     cli.common(p)
     p.add_argument("--preprocessed", action="store_true", help="the scans are skull-stripped and in SRI24 space already")
-    p = add("train", run_train, "train on scans of healthy people")
-    p.add_argument("--data", type=Path, required=True, metavar="FOLDER", help=DATA)
-    p.add_argument("--preprocessed", action="store_true", help="the scans are skull-stripped and in SRI24 space already")
-    p.add_argument("--output", type=Path, required=True, metavar="FOLDER", help="folder for the network; an interrupted training goes on")
-    p.add_argument("--epochs", type=int, default=100)
-    p.add_argument("--batch", type=int, default=64, help="slices per step (default 64)")
-    p.add_argument("--rate", type=float, default=1e-4, help="learning rate (default 0.0001)")
-    p.add_argument("--context", type=float, default=0.5, help="weight of the context-encoding part, 0 to 1 (default 0.5)")
-    p.add_argument("--beta", type=float, default=0.01, help="weight of the KL divergence (default 0.01)")
-    p.add_argument("--seed", type=int, default=42)
-    p.add_argument("--device", default="auto", metavar="auto|cuda|cpu")
+    for name, text, epochs, rate in (("train", "train on scans of healthy people", 100, 1e-4),
+                                     ("finetune", "train a network further on scans of healthy people", 10, 1e-5)):  # fmt: skip
+        p = add(name, run_train, text)
+        p.set_defaults(tune=name == "finetune", weights=None, lora=0)
+        if name == "finetune":
+            p.add_argument("--weights", type=Path, metavar="FOLDER", help=WEIGHTS)
+            cli.lora_option(p)
+        training_options(p, epochs, rate)
     p = add("calibrate", run_calibrate, "make the thresholds of a trained network, from other scans of healthy people")
     p.add_argument("--weights", type=Path, required=True, metavar="FOLDER")
     p.add_argument("--data", type=Path, required=True, metavar="FOLDER", help=DATA)
@@ -157,7 +170,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--device", default="auto", metavar="auto|cuda|cpu")
     p = add("infer", run_infer, "run a trained network on scans: map, mask and a report")
     cli.common(p)
-    p.add_argument("--weights", type=Path, required=True, metavar="FOLDER", help="folder with model.safetensors, or a checkpoint file")
+    p.add_argument("--weights", type=Path, metavar="FOLDER", help=WEIGHTS)
     p.add_argument("--preprocessed", action="store_true", help="the scans are skull-stripped and in SRI24 space (as in BraTS)")
     cut = p.add_mutually_exclusive_group()
     cut.add_argument("--budget", type=int, choices=BUDGETS,

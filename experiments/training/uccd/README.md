@@ -34,7 +34,7 @@ Train the encoder and after it the diffusion model:
 
 `encoder_path` must point to the encoder run folder that contains `checkpoints/`. The experiment file holds a placeholder, so set it on the command line. The batch must not be larger than the number of training scans: each scan gives one slice per step, and incomplete batches are dropped.
 
-**Fine-tuning:** run the second command only, with `model.cfg.pretrained_encoder=False +weights=$PWD/../released/uccd/model.safetensors datamodule.cfg.lr=1e-5` in place of `model.cfg.encoder_path`.
+**Fine-tuning:** run the second command only, with `model.cfg.pretrained_encoder=False +weights=$PWD/../released/uccd/model.safetensors datamodule.cfg.lr=1e-5` in place of `model.cfg.encoder_path`. For LoRA of rank 8, add `+lora=8` as well.
 
 ## Settings and checkpoints
 

@@ -34,7 +34,7 @@ The released weights: IXI T2, Guys and HH, 504 volumes (`../splits/ixi_t2_all.cs
 
 The result is `REFLECT-2_NIFTI_UNet_L_T2_256_kl_f8/000-UNet_L-T2/checkpoints/last.pt`. `--nproc_per_node` is the number of GPUs, over which the batch is divided; use a smaller `--global-batch-size` if the memory is not enough. The data set needs at least one full batch of slices.
 
-**Fine-tuning:** add `--weights ../released/reflect/model.safetensors --lr 1e-5` to the first `torchrun` command, with fewer epochs, then run the second one as above.
+**Fine-tuning:** add `--weights ../released/reflect/model.safetensors --lr 1e-5` to the first `torchrun` command, with fewer epochs, then run the second one as above. For LoRA of rank 8, add `--lora 8` to both commands as well.
 
 ## Settings and checkpoint
 

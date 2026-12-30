@@ -181,7 +181,7 @@ index eeb5990..4896fc7 100644
          clz.extra_repr = _ex_repr
      else:
 diff --git a/src/train.py b/src/train.py
-index 5626026..77b9793 100644
+index 5626026..70d0459 100644
 --- a/src/train.py
 +++ b/src/train.py
 @@ -6,7 +6,10 @@ from pytorch_lightning import (
@@ -223,7 +223,7 @@ index 5626026..77b9793 100644
      else: 
          plugs = None
  
-@@ -77,6 +86,11 @@ def train(cfg: DictConfig) -> Optional[float]:
+@@ -77,6 +86,14 @@ def train(cfg: DictConfig) -> Optional[float]:
          # Init lightning model
          log.info(f"Instantiating model <{cfg.model._target_}>")
          model: LightningModule = hydra.utils.instantiate(cfg.model,prefix=prefix) # instantiate model
@@ -232,10 +232,13 @@ index 5626026..77b9793 100644
 +            released = load_file(cfg.weights)
 +            model.encoder.load_state_dict({k[8:]: v for k, v in released.items() if k.startswith('encoder.')})
 +            model.diffusion.model.load_state_dict({k[5:]: v for k, v in released.items() if k.startswith('unet.')})
++        if cfg.get('lora'):
++            from lora import add_lora
++            add_lora(model, cfg.lora)
  
          # setup callbacks
          cfg.callbacks.model_checkpoint.monitor = f'{prefix}' + base # naming of logs for cross validation
-@@ -105,17 +119,21 @@ def train(cfg: DictConfig) -> Optional[float]:
+@@ -105,17 +122,21 @@ def train(cfg: DictConfig) -> Optional[float]:
                      log.info(f"Instantiating logger <{lg_conf._target_}>")
                      logger.append(hydra.utils.instantiate(lg_conf))
  
@@ -262,7 +265,7 @@ index 5626026..77b9793 100644
          )          
  
          # Send some parameters from config to all lightning loggers
-@@ -134,13 +152,23 @@ def train(cfg: DictConfig) -> Optional[float]:
+@@ -134,13 +155,23 @@ def train(cfg: DictConfig) -> Optional[float]:
              trainer.fit(model, datamodule_train)
              validation_metrics = trainer.callback_metrics
          else: # load trained model

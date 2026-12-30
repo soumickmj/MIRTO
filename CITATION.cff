@@ -11,8 +11,8 @@ authors:
   given-names: Soumick
   orcid: https://orcid.org/0000-0001-7594-1188
 license: Apache-2.0
-version: 0.2.0
-date-released: 2026-12-23
+version: 0.3.0
+date-released: 2026-12-30
 repository-code: https://github.com/soumickmj/MIRTO
 url: https://soumickmj.github.io/MIRTO/
 abstract: Nine unsupervised anomaly segmentation methods for brain MRI and a registration-gated, multiverse-tested evaluation

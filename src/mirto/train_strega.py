@@ -17,6 +17,7 @@ import torch
 
 from mirto.core import calibration, geometry
 from mirto.core.io import InputError, scratch_in
+from mirto.core.lora import add_lora
 from mirto.core.preprocess import Prepared, tissue
 from mirto.registry import upstream_root
 
@@ -58,8 +59,10 @@ def _losses(model, x, ce: float, beta: float):
     return loss
 
 
-def train(data: Path, output: Path, epochs: int, batch: int, rate: float, ce: float, beta: float, device: str, seed: int) -> int:
-    from safetensors.torch import save_file
+def train(data: Path, output: Path, epochs: int, batch: int, rate: float, ce: float, beta: float, device: str, seed: int,
+          start: Path | None = None, lora: int = 0) -> int:  # fmt: skip
+    """``start``: weights to go on from (fine-tuning). ``lora``: rank, or 0 to train all parameters."""
+    from safetensors.torch import load_file, save_file
 
     sys.path.insert(0, str(upstream_root() / "strega"))
     from ccevae import VAE
@@ -80,6 +83,11 @@ def train(data: Path, output: Path, epochs: int, batch: int, rate: float, ce: fl
     loaders = [torch.utils.data.DataLoader(Slices(f), batch, shuffle=s, num_workers=4, drop_last=False) for f, s in ((training, True), (validation, False))]
     print(f"{len(training)} scans for training ({len(loaders[0].dataset)} slices), {held} for validation, on {device}", flush=True)
     model = VAE(input_size=(1, SIDE, SIDE), z_dim=1024, fmap_sizes=(16, 64, 256, 1024), activation_op=torch.nn.PReLU).to(device)
+    if start:
+        model.load_state_dict(load_file(start))
+        print("starting from trained weights")
+    if lora:
+        add_lora(model, lora)
     optimiser = torch.optim.Adam(model.parameters(), lr=rate)
     amp = device.startswith("cuda")
     scaler = torch.amp.GradScaler("cuda", enabled=amp)
@@ -133,5 +141,5 @@ def calibrate(weights: Path, folders: list[Path], device: str) -> dict[str, floa
     cuts = calibration.fit("strega", maps, weights)
     print(f"Calibrated on {len(maps)} healthy scan(s). Threshold per mean false-positive volume (cm3): {cuts}")
     if len(maps) < 20:
-        print("Fewer than 20 scans: the thresholds are rough. Repeat with more healthy scans: strega calibrate")
+        print("20 or more healthy scans are recommended for the thresholds. To add some: strega calibrate")
     return cuts
