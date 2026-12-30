@@ -34,6 +34,25 @@ healthy tissue, and cut at a threshold. This gives the [segmentation](results.md
 **Repeatable** below means that the same scan gives the same map on the same kind of device. Methods with random numbers use a fixed
 seed; [CPU and GPU](limitations.md#cpu-and-gpu) can still give different maps.
 
+## Orientation
+
+The axis order of the T2 volumes from which the training slices of the released networks were cut. Follow it when you use a network in
+your own code.
+
+| Method | Orientation |
+| --- | --- |
+| REFLECT | RAS |
+| UCCD | LAS |
+| cDDPM | LAS |
+| AnomalyDINO | LAS |
+| SCRD4AD | LAS |
+| MAD-AD | LAS |
+| Dinomaly2 | LAS |
+| IterMask3D | LAS |
+| StRegA | LAS |
+
+The letters give the direction in which the three array axes increase: `R` right or `L` left, `A` anterior, `S` superior.
+
 ## REFLECT (`reflect`)
 
 Moves the latent code (a compressed form) of each slice towards healthy anatomy in one step and shows what changed.

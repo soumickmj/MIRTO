@@ -10,6 +10,7 @@ The project uses semantic versioning once it reaches 1.0.0; until then, any mino
 - [Thresholds and calibration](docs/thresholds.md): our thresholds, other thresholds, a threshold from annotated scans, and the calibration of a
   method on your dataset.
 - [Recommendations and limitations](docs/limitations.md), and notes on single methods.
+- [Orientation](docs/methods.md#orientation) of the training volumes of each released network.
 
 ## [0.3.0] - 2026-12-30
 
